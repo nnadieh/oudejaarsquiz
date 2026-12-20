@@ -185,6 +185,7 @@ const teamName=t=>t==='A'?(S.cfg.teamA||'Team Oliebol'):t==='B'?(S.cfg.teamB||'T
 const qColor=(q,i)=>q?.color||COLORS[i%COLORS.length];
 const ansOf=(qid,t)=>S.quizAns.find(a=>a.id===qid+'__'+t);
 const deadline=()=>S.cfg.deadline?new Date(S.cfg.deadline):null;
+const showOn=()=>{const d=deadline();return !d||isNaN(d)||Date.now()>d.getTime()};/* vóór de deadline ziet een gast niets van een test op de tv */
 const locked=()=>{const d=deadline();return !!(d&&!isNaN(d)&&Date.now()>d.getTime()&&!S.cfg.reopen)};
 const optsOf=q=>q.type==='tf'?['Waar','Niet waar']:(Array.isArray(q.opts)?q.opts:[]);
 const slotsOf=q=>q.type==='open'&&q.slots?String(q.slots).split('|').map(x=>x.trim()):null;
@@ -357,9 +358,9 @@ function rPlayer(){
   if(!me)return rOnboard(c);
   const lv=parseKey(S.live.key);
   let h=`<div class="wrap"><div class="top"><div class="row">${avatar(me,40)}<div><b>${esc(me.name)}</b><div class="small mute">${me.team?esc(teamName(me.team)):'Nog geen team'}</div></div></div><button class="pill sm" data-act="unpick">Niet jij?</button></div>${c}${roMsg()}`;
-  if(lv&&lv.t==='q')h+=rLiveQuiz(me,lv);
+  if(lv&&lv.t==='q'&&showOn())h+=rLiveQuiz(me,lv);
   else{
-    if(lv&&lv.t!=='intro'||lv&&S.live.key==='intro')h+=`<div class="banner live"><b>De show is begonnen.</b> Kijk mee op de tv. Zodra de pubquiz start, verschijnen de vragen hier vanzelf.</div>`;
+    if(lv&&showOn())h+=`<div class="banner live"><b>De show is begonnen.</b> Kijk mee op de tv. Zodra de pubquiz start, verschijnen de vragen hier vanzelf.</div>`;
     h+=rRts(me);
   }
   return h+`</div>`;
@@ -574,6 +575,7 @@ function hSet(){
 
 /* ---------- TV ---------- */
 function rTv(){
+  if(!S.hostOk)return rHost();
   const k=S.live.key,lv=parseKey(k);
   let bg='#6D0101',dk=true,inner='';
   const L=slides(),idx=L.findIndex(s=>s.key===k);
