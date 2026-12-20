@@ -243,12 +243,15 @@ function slides(){
     const nn=notesFor(q.id).length;for(let k=0;k<nn;k++)L.push({key:`r:${q.id}:${5+k}`,label:`RtS ${i+1}: opmerking ${k+1} van ${nn}`})});
   L.push({key:'quiz-intro',label:'Pubquiz: intro'});
   const qs=quizQs();
-  qs.forEach((q,i)=>{
-    if(i===0||(+qs[i-1].round||1)!==(+q.round||1))L.push({key:`round:${+q.round||1}`,label:`Ronde ${+q.round||1}${roundName(+q.round||1)?': '+roundName(+q.round||1):''}: start`});
-    ['open','closed','reveal'].forEach(ph=>L.push({key:`q:${q.id}:${ph}`,label:`Quiz ${i+1}: ${ph==='open'?'vraag open':ph==='closed'?'antwoorden dicht':'goede antwoord'}`}));
-    const r=+q.round||1,nx=qs[i+1];
-    if(!nx||(+nx.round||1)!==r)L.push({key:`score:${r}`,label:`Tussenstand na ronde ${r}`});
-  });
+  /* per ronde: eerst alle vragen (open, dicht), dan een nakijkronde met per vraag het goede antwoord + teamantwoorden, dan de tussenstand */
+  for(const r of rounds()){
+    const rq=qs.filter(q=>(+q.round||1)===r),nm=roundName(r);
+    L.push({key:`round:${r}`,label:`Ronde ${r}${nm?': '+nm:''}: start`});
+    rq.forEach(q=>{const i=qs.indexOf(q);L.push({key:`q:${q.id}:open`,label:`Quiz ${i+1}: vraag open`},{key:`q:${q.id}:closed`,label:`Quiz ${i+1}: antwoorden dicht`})});
+    L.push({key:`check:${r}`,label:`Ronde ${r}: nakijken`});
+    rq.forEach(q=>{const i=qs.indexOf(q);L.push({key:`q:${q.id}:reveal`,label:`Nakijken quiz ${i+1}`})});
+    L.push({key:`score:${r}`,label:`Tussenstand na ronde ${r}`});
+  }
   L.push({key:'final',label:'Eindstand'});
   return L;
 }
@@ -259,6 +262,7 @@ function parseKey(k){
   if(p[0]==='q')return{t:'q',id:p[1],phase:p[2]};
   if(p[0]==='score')return{t:'score',round:+p[1]||1};
   if(p[0]==='round')return{t:'round',round:+p[1]||1};
+  if(p[0]==='check')return{t:'check',round:+p[1]||1};
   return{t:p[0]};
 }
 
@@ -436,7 +440,7 @@ function rLiveQuiz(me,lv){
       h+=`<label class="lbl" for="oa0">Jullie schatting (een getal)</label><input id="oa0" data-oa="0" data-k="${esc(key)}" inputmode="decimal" autocomplete="off" placeholder="Bijv. 150.000" value="${esc(v[0]||'')}" style="font-size:24px;font-weight:800">
       <div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendopen" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Het team dat er het dichtst bij zit, krijgt de punten.</p>`}
     else h+=`<p>Jullie schatting: <b>${a?esc(fmtNum(parseNum(a.text))||a.text):'niets ingestuurd'}</b></p>`;
-    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||fmtNum(parseNum(q.num)))}</b></p><p class="small">Hoeveel punten jullie hebben, zie je bij de tussenstand na deze ronde.</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
+    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||fmtNum(parseNum(q.num)))}</b></p><p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }else if(q.type==='open'){
     const n=needOf(q);
     if(open){
@@ -445,12 +449,12 @@ function rLiveQuiz(me,lv){
         Array.from({length:n},(_,j)=>slotsOf(q)?`<label class="lbl" for="oa${j}">${esc(slotsOf(q)[j])} <span class="mute">(${fmtP(Math.round((+q.points||1)/n*2)/2)} punt)</span></label><input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="${esc(slotsOf(q)[j])}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`:n===1?`<textarea id="oa0" data-oa="${j}" data-k="${esc(key)}" rows="2" placeholder="Typ jullie antwoord">${esc(v[j]||'')}</textarea>`:`<input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="${esc(String(q.slots||'').split('|')[j]||'Antwoord '+(j+1))}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`).join('')+
       `<div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendopen" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Een typfoutje is niet erg, de app kijkt zelf na.</p>`;
     }else h+=`<p>Jullie antwoord: <b>${a?esc(itemsTxt(q,a)):'niets ingestuurd'}</b></p>`;
-    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||'')}</b></p><p class="small">Hoeveel punten jullie hebben, zie je bij de tussenstand na deze ronde.</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
+    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||'')}</b></p><p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }else{
     const opts=optsOf(q);
     if(q.type==='tf')h+=`<div class="tfopts">${opts.map((o,k)=>{let cls=a&&+a.choice===k?'sel':'';if(lv.phase==='reveal'){if(k===+q.correct)cls='right';else if(a&&+a.choice===k)cls='wrong'}return `<button class="tfb tf${k} ${cls}" data-act="choose" data-q="${esc(q.id)}" data-k="${k}" ${open?'':'disabled'}>${k===0?'👍':'👎'}<span>${o}</span></button>`}).join('')}</div>`;
     else h+=`<div class="opts">${opts.map((o,k)=>{let cls=a&&+a.choice===k?'sel':'';if(lv.phase==='reveal'){if(k===+q.correct)cls='right';else if(a&&+a.choice===k)cls='wrong'}return `<button class="opt ${cls}" data-act="choose" data-q="${esc(q.id)}" data-k="${k}" ${open?'':'disabled'}><b>${LETTERS[k]}</b>${esc(o)}</button>`}).join('')}</div>`;
-    if(lv.phase==='reveal')h+=`<p class="small">Hoeveel punten jullie hebben, zie je bij de tussenstand na deze ronde.</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
+    if(lv.phase==='reveal')h+=`<p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }
   h+=`<div style="margin-top:12px">${stHtml(key,'')}</div>`;
   if(a)h+=`<p class="small">Teamantwoord staat in de database${by?`, laatst gekozen door <b>${esc(by)}</b>`:''} om ${tm(a.at)}.</p>`;
@@ -607,6 +611,9 @@ function rTv(){
     inner=`<div class="mid"><div class="k">Deel 2</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Pubquiz</div>
     <div class="teams">${TEAMS.map(t=>`<div class="teamc"><h3>${esc(teamName(t))}</h3><div class="row" style="margin-top:1.5vh">${players().filter(p=>p.team===t).map(p=>`<span class="row" style="gap:6px;font-weight:700">${avatar(p,clampPx(50))}${esc(p.name)}</span>`).join('')}</div></div>`).join('')}</div>
     <div class="k" style="opacity:1">Eén antwoord per team, op jullie telefoons.</div></div>`;
+  }else if(lv.t==='check'){
+    bg='#FFD5FB';dk=false;
+    inner=`<div class="mid"><div class="k">Ronde ${lv.round}${roundName(lv.round)?': '+esc(roundName(lv.round)):''}</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Nakijken!</div><div class="k" style="opacity:1">We lopen alle vragen langs: het goede antwoord en wat elk team heeft ingevuld.</div></div>`;
   }else if(lv.t==='round'){
     bg='#C0D6FF';dk=false;const rn=roundName(lv.round);
     inner=`<div class="mid"><div class="k">Pubquiz · ronde ${lv.round}</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">${esc(rn||'Ronde '+lv.round)}</div><div class="k" style="opacity:1">${(n=>n===1?'1 vraag':n+' vragen')(quizQs().filter(q=>(+q.round||1)===lv.round).length)}</div></div>`;
@@ -628,9 +635,11 @@ function rTv(){
       else if(shownImg&&!ytId(q.yt))body=`<div class="ytwrap"><img class="qimg" src="${shownImg}" alt=""><div style="flex:1;display:flex;flex-direction:column;gap:1.5vh;justify-content:center">${body}</div></div>`;
       if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);/* bewust geen antwoorden of punten per vraag: de stand komt pas bij de tussenstand */
-        const v=`<div class="ans">${a?'✓ Ingeleverd':ph==='open'?'Denkt na…':'Niets ingeleverd'}</div>`;
-        return `<div class="teamc"><h3>${esc(teamName(t))}</h3>${v}</div>`};
-      inner=`<div class="k">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${TEAMS.map(team).join('')}</div></div>`;
+        if(ph!=='reveal')return `<div class="teamc"><h3>${esc(teamName(t))}</h3><div class="ans">${a?'✓ Ingeleverd':ph==='open'?'Denkt na…':'Niets ingeleverd'}</div></div>`;
+        const txt=q.type==='est'?(a?fmtNum(parseNum(a.text))||a.text:'—'):q.type==='open'?(a?itemsTxt(q,a):'—'):(a&&a.choice!=null?(q.type==='tf'?opts[+a.choice]:`${LETTERS[+a.choice]}: ${opts[+a.choice]??''}`):'—');
+        const p=pts(q,a);
+        return `<div class="teamc" style="${p>0?'background:#C8F7D4':''}"><h3>${esc(teamName(t))}</h3><div class="ans">${esc(txt)}</div><div class="k" style="opacity:1;margin-top:1vh">${verdictTxt(q,a)}</div>${S.hostOk&&(q.type==='open'||q.type==='est')&&a?`<div class="row opt-hide" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:''}</div>`};
+      inner=`<div class="k">Pubquiz · ${esc(roundLabel(+q.round||1))} · ${ph==='reveal'?'nakijken · ':''}vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${TEAMS.map(team).join('')}</div></div>`;
     }
   }else if(lv.t==='score'||lv.t==='final'){
     const fin=lv.t==='final',sc=fin?scores():scores(lv.round),mx=Math.max(1,...TEAMS.map(t=>sc[t])),top=Math.max(...TEAMS.map(t=>sc[t])),lead=TEAMS.filter(t=>sc[t]===top);
