@@ -153,6 +153,8 @@ const players=()=>S.people.slice().sort((a,b)=>String(a.name).localeCompare(Stri
 const rtsQs=()=>S.rts.slice().sort(byO);
 const quizQs=()=>S.quiz.slice().sort((a,b)=>(+a.round||1)-(+b.round||1)||byO(a,b));
 const rounds=()=>[...new Set(quizQs().map(q=>+q.round||1))];
+const roundName=r=>String(S.cfg['round'+r]||'').trim();
+const roundLabel=r=>`ronde ${r}`+(roundName(r)?`: ${roundName(r)}`:'');
 const teamName=t=>t==='A'?(S.cfg.teamA||'Team Oliebol'):t==='B'?(S.cfg.teamB||'Team Bubbels'):t==='H'?'Host (speelt quiz niet mee)':'Geen team';
 const qColor=(q,i)=>q?.color||COLORS[i%COLORS.length];
 const ansOf=(qid,t)=>S.quizAns.find(a=>a.id===qid+'__'+t);
@@ -180,6 +182,7 @@ function slides(){
   L.push({key:'quiz-intro',label:'Pubquiz: intro'});
   const qs=quizQs();
   qs.forEach((q,i)=>{
+    if(i===0||(+qs[i-1].round||1)!==(+q.round||1))L.push({key:`round:${+q.round||1}`,label:`Ronde ${+q.round||1}${roundName(+q.round||1)?': '+roundName(+q.round||1):''}: start`});
     ['open','closed','reveal'].forEach(ph=>L.push({key:`q:${q.id}:${ph}`,label:`Quiz ${i+1}: ${ph==='open'?'vraag open':ph==='closed'?'antwoorden dicht':'goede antwoord'}`}));
     const r=+q.round||1,nx=qs[i+1];
     if(!nx||(+nx.round||1)!==r)L.push({key:`score:${r}`,label:`Tussenstand na ronde ${r}`});
@@ -193,6 +196,7 @@ function parseKey(k){
   if(p[0]==='r')return{t:'r',id:p[1],step:+p[2]||0};
   if(p[0]==='q')return{t:'q',id:p[1],phase:p[2]};
   if(p[0]==='score')return{t:'score',round:+p[1]||1};
+  if(p[0]==='round')return{t:'round',round:+p[1]||1};
   return{t:p[0]};
 }
 
@@ -339,7 +343,7 @@ function rLiveQuiz(me,lv){
   const qs=quizQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
   if(!q)return `<div class="card"><p>Even wachten op de volgende vraag…</p></div>`;
   const col=qColor(q,i+3),t=me.team;
-  let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ronde ${+q.round||1} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>`;
+  let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>`;
   if(t==='H')return h+`<p><b>Jij bent host.</b> Jij speelt de quiz niet mee. Bedien de show via het hostscherm of het tv-scherm.</p></div>`;
   if(t!=='A'&&t!=='B')return h+`<p><b>Je zit nog niet in een team.</b> Vraag de host je in te delen.</p></div>`;
   const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly;
@@ -434,6 +438,7 @@ function hRtsQs(){
 function hQuiz(){
   const qs=quizQs(),samples=qs.filter(q=>q.sample).length;
   return `<div class="card"><h3>Pubquizvragen (${qs.length})</h3><p class="small mute">Meerkeuze wordt automatisch nagekeken. Open vragen keur je zelf goed of af tijdens de quiz. Na elke ronde komt automatisch een tussenstand. Wijzigingen worden opgeslagen zodra je uit een veld klikt.</p>
+  <div class="row" style="margin-top:8px">${(rounds().length?rounds():[1]).map(r=>`<div class="grow"><label class="lbl" for="rn-${r}">Naam ronde ${r}</label><input id="rn-${r}" value="${esc(roundName(r))}" placeholder="Bijv. Oud &amp; nieuw" data-cfg="round${r}"></div>`).join('')}</div>
   ${samples?`<div class="row" style="margin-top:8px"><button class="pill sm danger" data-act="delsamples">${S.confirm==='samples'?'Zeker? Klik nog eens':`Verwijder alle ${samples} voorbeeldvragen`}</button></div>`:''}</div>
   ${qs.map((q,k)=>{const id=esc(q.id);const opts=Array.isArray(q.opts)?q.opts:['','','',''];return `<div class="ed"><div class="row between"><b style="font-family:Outfit;font-size:20px">Vraag ${k+1}${q.sample?' <span class="tag">voorbeeld</span>':''}</b><div class="row">${moveBtns('quiz',q,k,qs.length)}<button class="pill sm danger" data-act="delq" data-coll="quiz" data-id="${id}">${S.confirm==='quiz'+q.id?'Zeker?':'Verwijder'}</button></div></div>
   <div class="row"><div><label class="lbl" for="qr-${id}">Ronde</label><input id="qr-${id}" type="number" min="1" value="${esc(q.round||1)}" data-coll="quiz" data-id="${id}" data-f="round"></div>
@@ -489,6 +494,9 @@ function rTv(){
     inner=`<div class="mid"><div class="k">Deel 2</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Pubquiz</div>
     <div class="teams">${['A','B'].map(t=>`<div class="teamc"><h3>${esc(teamName(t))}</h3><div class="row" style="margin-top:1.5vh">${players().filter(p=>p.team===t).map(p=>`<span class="row" style="gap:6px;font-weight:700">${avatar(p,clampPx(50))}${esc(p.name)}</span>`).join('')}</div></div>`).join('')}</div>
     <div class="k" style="opacity:1">Eén antwoord per team, op jullie telefoons.</div></div>`;
+  }else if(lv.t==='round'){
+    bg='#C0D6FF';dk=false;const rn=roundName(lv.round);
+    inner=`<div class="mid"><div class="k">Pubquiz · ronde ${lv.round}</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">${esc(rn||'Ronde '+lv.round)}</div><div class="k" style="opacity:1">${(n=>n===1?'1 vraag':n+' vragen')(quizQs().filter(q=>(+q.round||1)===lv.round).length)}</div></div>`;
   }else if(lv.t==='q'){
     const qs=quizQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
     if(q){bg=qColor(q,i+3);dk=false;const ph=lv.phase;
@@ -502,13 +510,13 @@ function rTv(){
           v=`<div class="ans">${esc(txt)}</div>`;
           if(ph==='reveal')v+=`<div class="k" style="opacity:1;margin-top:1vh">${!a?'Geen antwoord':q.type==='open'&&a.verdict==null?'Wordt beoordeeld…':isRight(q,a)?`✓ Goed, +${+q.points||1}`:'✕ Fout'}</div>`+(S.hostOk&&q.type==='open'&&a?`<div class="row" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:'')}
         return `<div class="teamc" style="${ph==='reveal'&&isRight(q,a)?'background:#C8F7D4':''}"><h3>${esc(teamName(t))}</h3>${v}</div>`};
-      inner=`<div class="k">Pubquiz · ronde ${+q.round||1} · vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${team('A')}${team('B')}</div></div>`;
+      inner=`<div class="k">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${team('A')}${team('B')}</div></div>`;
     }
   }else if(lv.t==='score'||lv.t==='final'){
     const fin=lv.t==='final',sc=fin?scores():scores(lv.round),mx=Math.max(1,sc.A,sc.B);
     bg=fin?'#F86C2F':'#C0D6FF';dk=false;
     const win=sc.A===sc.B?'Gelijkspel!':`${teamName(sc.A>sc.B?'A':'B')} wint!`;
-    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ronde ${lv.round}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
+    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ${esc(roundLabel(lv.round))}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
     ${['A','B'].map(t=>`<div><div class="row between" style="font-weight:800;font-size:clamp(22px,2.8vw,44px)"><span>${esc(teamName(t))}</span><span style="font-family:Outfit">${sc[t]}</span></div><div class="bar" style="width:${Math.max(4,sc[t]/mx*100)}%"></div></div>`).join('')}</div>`;
   }
   const ctl=S.hostOk?`<div class="ctl ${S.ctlHide?'hide':''}"><button class="pill sm" data-act="nav" data-d="-1">← Vorige</button><span class="small lab">${idx>=0?`${idx+1}/${L.length} ${esc(L[idx].label)}`:'Niet gestart'}</span><button class="pill sm lime" data-act="nav" data-d="1">${idx<0?'Start':'Volgende →'}</button><button class="pill sm opt-hide" data-act="fs">Volledig scherm</button><button class="pill sm" data-act="ctlhide">${S.ctlHide?'Toon':'Verberg'}</button><a class="pill sm" href="#host">Host</a></div>`
