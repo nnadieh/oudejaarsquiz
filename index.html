@@ -69,7 +69,9 @@ textarea{resize:vertical;min-height:64px}
 .opt.sel{border-color:#6D0101;background:#fff}
 #ytl.hide iframe{position:fixed;right:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;border:0}
 #ytl.show iframe{position:fixed;border:0;border-radius:24px;z-index:20;background:#000}
-.qimg{flex:0 0 46%;max-height:46vh;object-fit:contain;border-radius:24px;animation:stamp .6s cubic-bezier(.2,1.6,.4,1) both}
+.qimg{flex:0 1 auto;width:auto;height:auto;max-width:46%;max-height:46vh;align-self:center;border-radius:16px;animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pop{0%{transform:scale(.7);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.qimg{animation:none}}
 .ytwrap{display:flex;gap:2vw;align-items:stretch}.ytslot{flex:0 0 46%;aspect-ratio:16/9}
 .ytwait{display:flex;gap:3vw;align-items:center;background:rgba(255,255,255,.7);border-radius:32px;padding:3vh 3vw}
 .ytwait .note{font-size:clamp(60px,9vw,160px);animation:bob 1.2s ease-in-out infinite alternate}
