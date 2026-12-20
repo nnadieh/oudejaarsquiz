@@ -169,7 +169,7 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 
 let db=null;
 const S={photos:{},people:[],rts:[],quiz:[],rtsAns:[],quizAns:[],cfg:{},live:{},cfgExists:false,loaded:new Set(),slow:false,nodb:false,readOnly:false,
-  me:ls('nye-me'),hostOk:ss('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},st:{},confirm:null,ctlHide:false};
+  me:ls('nye-me'),hostOk:ss('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},st:{},confirm:null,ctlHide:false,openD:new Set()};
 
 /* ---------- data helpers ---------- */
 const byO=(a,b)=>(a.o??0)-(b.o??0)||String(a.id).localeCompare(String(b.id));
@@ -499,9 +499,9 @@ function hSubs(){
   <div class="scroll"><table><thead><tr><th>Deelnemer</th>${qs.map((q,i)=>`<th title="${esc(q.text)}">${i+1}</th>`).join('')}<th>Laatst</th></tr></thead><tbody>
   ${ps.map(p=>`<tr><td><div class="row" style="flex-wrap:nowrap">${avatar(p,28)}${esc(p.name)}</div></td>${qs.map(q=>{const a=S.rtsAns.find(x=>x.id===p.id+'__'+q.id);const n=(a?.order||[]).filter(id=>person(id)).length;return `<td class="${n>=ps.length?'c-ok':n?'c-part':'c-no'}">${n>=ps.length?'✓':n||'·'}</td>`}).join('')}<td class="small">${last(p)?esc(dt(last(p))):'–'}</td></tr>`).join('')}
   </tbody></table></div></div>`;
-  h+=`<div class="card"><h3>Huidige uitslag per vraag</h3><p class="small mute">Gemiddelde plek over alle inzendingen, plus de opmerkingen met naam erbij. Spoiler, dus niet laten zien aan gasten. Op de tv worden de opmerkingen anoniem getoond.</p>${qs.map((q,i)=>{const r=ranking(q.id);return `<details style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${i+1}.</b> ${esc(q.text)} <span class="mute small">(${r.voters} inzendingen, ${notesFor(q.id).length} opmerkingen)</span></summary><ol>${r.list.map(x=>`<li>${esc(x.p.name)} <span class="mute small">${x.avg!=null?'gem. '+x.avg.toFixed(1).replace('.',','):'geen stemmen'}</span></li>`).join('')}</ol>${notesFor(q.id).map(a=>`<p class="small"><b>${esc(person(a.person)?.name)}:</b> ${esc(a.note)}</p>`).join('')}</details>`}).join('')}</div>`;
+  h+=`<div class="card"><h3>Huidige uitslag per vraag</h3><p class="small mute">Gemiddelde plek over alle inzendingen, plus de opmerkingen met naam erbij. Spoiler, dus niet laten zien aan gasten. Op de tv worden de opmerkingen anoniem getoond.</p>${qs.map((q,i)=>{const r=ranking(q.id);return `<details data-dk="rt-${esc(q.id)}" ${S.openD.has('rt-'+q.id)?'open':''} style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${i+1}.</b> ${esc(q.text)} <span class="mute small">(${r.voters} inzendingen, ${notesFor(q.id).length} opmerkingen)</span></summary><ol>${r.list.map(x=>`<li>${esc(x.p.name)} <span class="mute small">${x.avg!=null?'gem. '+x.avg.toFixed(1).replace('.',','):'geen stemmen'}</span></li>`).join('')}</ol>${notesFor(q.id).map(a=>`<p class="small"><b>${esc(person(a.person)?.name)}:</b> ${esc(a.note)}</p>`).join('')}</details>`}).join('')}</div>`;
   const qq=quizQs();
-  if(qq.length)h+=`<div class="card"><h3>Pubquiz-antwoorden</h3>${qq.map((q,i)=>`<details style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${i+1}.</b> ${esc(q.text)}</summary>${judgeHtml(q)}</details>`).join('')}</div>`;
+  if(qq.length)h+=`<div class="card"><h3>Pubquiz-antwoorden</h3>${qq.map((q,i)=>`<details data-dk="qa-${esc(q.id)}" ${S.openD.has('qa-'+q.id)?'open':''} style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${i+1}.</b> ${esc(q.text)}</summary>${judgeHtml(q)}</details>`).join('')}</div>`;
   return h;
 }
 function hPeople(){
@@ -798,6 +798,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='f')A.fs();
   else if(e.key==='p')A.ytplay();
 });
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.dk){d.open?S.openD.add(d.dataset.dk):S.openD.delete(d.dataset.dk)}},true);
 addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 addEventListener('resize',()=>{if(view()==='tv')schedule()});
 
