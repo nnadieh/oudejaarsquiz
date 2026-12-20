@@ -286,7 +286,7 @@ function rOnboard(c){
   <p style="font-size:19px;max-width:30ch;margin:16px 0 24px">Rangschik de groep vooraf, en speel op de avond live mee met je team.</p>
   ${c}<h2 style="font-size:26px;margin:20px 0 12px">Wie ben jij?</h2>
   <div class="pool">${ps.map(p=>`<button class="chip" data-act="pick" data-id="${esc(p.id)}">${avatar(p,40)}${esc(p.name)}</button>`).join('')||'<div class="card" style="color:var(--ink)"><b>Er staan nog geen deelnemers in.</b><p>Gast? Kom straks terug. Host? Voeg de namen toe in het hostscherm.</p></div>'}</div>
-  <div class="row" style="margin-top:22px"><a class="pill ${ps.length?'':'lime'}" href="#host">Ik ben host: open het hostscherm</a></div>
+  ${ps.length?'':`<div class="row" style="margin-top:22px"><a class="pill lime" href="#host">Ik ben host: open het hostscherm</a></div>`}
   <p class="small" style="margin-top:30px;opacity:.75">Je keuze wordt op dit apparaat onthouden. Op een ander apparaat kies je gewoon opnieuw je naam, je antwoorden staan dan nog steeds klaar.</p></div></div>`;
 }
 function rtsDone(me,q){const a=S.rtsAns.find(x=>x.id===me.id+'__'+q.id);const n=(a?.order||[]).filter(id=>person(id)).length;return n===0?0:n>=S.people.length?2:1}
@@ -496,7 +496,7 @@ function rTv(){
     ${['A','B'].map(t=>`<div><div class="row between" style="font-weight:800;font-size:clamp(22px,2.8vw,44px)"><span>${esc(teamName(t))}</span><span style="font-family:Outfit">${sc[t]}</span></div><div class="bar" style="width:${Math.max(4,sc[t]/mx*100)}%"></div></div>`).join('')}</div>`;
   }
   const ctl=S.hostOk?`<div class="ctl ${S.ctlHide?'hide':''}"><button class="pill sm" data-act="nav" data-d="-1">← Vorige</button><span class="small lab">${idx>=0?`${idx+1}/${L.length} ${esc(L[idx].label)}`:'Niet gestart'}</span><button class="pill sm lime" data-act="nav" data-d="1">${idx<0?'Start':'Volgende →'}</button><button class="pill sm opt-hide" data-act="fs">Volledig scherm</button><button class="pill sm" data-act="ctlhide">${S.ctlHide?'Toon':'Verberg'}</button><a class="pill sm" href="#host">Host</a></div>`
-   :`<div class="ctl hide"><a class="pill sm" href="#host">Host</a></div>`;
+   :'';
   return `<div class="tv ${dk?'dk':''}" style="background:${bg}">${inner}</div>${ctl}`;
 }
 function clampPx(n){return Math.round(Math.max(n*.4,n*Math.min(1,window.innerWidth/1400,window.innerHeight/1000)))}
