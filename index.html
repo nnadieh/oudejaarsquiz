@@ -77,6 +77,8 @@ textarea{resize:vertical;min-height:64px}
 .ytwait .note{font-size:clamp(60px,9vw,160px);animation:bob 1.2s ease-in-out infinite alternate}
 @keyframes bob{to{transform:translateY(-12px) rotate(8deg)}}
 @media (prefers-reduced-motion:reduce){.ytwait .note{animation:none}}
+.notepop{animation:pop .5s cubic-bezier(.2,1.4,.4,1) both;box-shadow:0 0 0 4px #6D0101}
+@media (prefers-reduced-motion:reduce){.notepop{animation:none}}
 .rbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 0;background:var(--bg)}.rbar .pill{flex:none}.rbar .pill.on .mute{color:inherit}
 .tfopts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
 .tfb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:4px solid transparent;border-radius:28px;min-height:150px;font-size:44px;font-weight:800;cursor:pointer;color:#6D0101;transition:transform .15s}
@@ -238,7 +240,7 @@ function slides(){
   const L=[{key:'intro',label:'Welkom'},{key:'rts-intro',label:'Ranking the Stars: intro'}];
   const steps=['vraag','plekken 4 en lager','plek 3','plek 2','plek 1'];
   rtsQs().forEach((q,i)=>{steps.forEach((s,k)=>L.push({key:`r:${q.id}:${k}`,label:`RtS ${i+1}: ${s}`}));
-    if(notesFor(q.id).length)L.push({key:`r:${q.id}:5`,label:`RtS ${i+1}: opmerkingen`})});
+    const nn=notesFor(q.id).length;for(let k=0;k<nn;k++)L.push({key:`r:${q.id}:${5+k}`,label:`RtS ${i+1}: opmerking ${k+1} van ${nn}`})});
   L.push({key:'quiz-intro',label:'Pubquiz: intro'});
   const qs=quizQs();
   qs.forEach((q,i)=>{
@@ -589,8 +591,8 @@ function rTv(){
     const qs=rtsQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
     if(q){bg=qColor(q,i);dk=false;
       const prog=`<div class="prog">${qs.map((_,j)=>`<i class="${j<=i?'done':''}"></i>`).join('')}</div>`;
-      if(lv.step===5){const ns=notesFor(q.id);inner=`${prog}<div class="k" style="margin-top:1vh">Ranking the Stars · vraag ${i+1} · jullie opmerkingen</div><div class="tq sm" style="max-width:none">${esc(q.text)}</div>
-        <div class="mid" style="justify-content:flex-start;margin-top:3vh"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:2vw">${ns.map((a,k)=>`<div class="teamc" style="background:${['#FCF4F0','#FFD5FB','#C0D6FF'][k%3]};font-weight:700;font-size:clamp(18px,1.9vw,30px);line-height:1.25">“${esc(a.note)}”</div>`).join('')}</div></div>`}
+      if(lv.step>=5){const all=notesFor(q.id),cnt=Math.min(all.length,lv.step-4),ns=all.slice(0,cnt);inner=`${prog}<div class="k" style="margin-top:1vh">Ranking the Stars · vraag ${i+1} · jullie opmerkingen (${cnt} van ${all.length})</div><div class="tq sm" style="max-width:none">${esc(q.text)}</div>
+        <div class="mid" style="justify-content:flex-start;margin-top:3vh"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:2vw">${ns.map((a,k)=>`<div class="teamc ${k===cnt-1?'notepop':''}" style="${k<cnt-1?'opacity:.55;':''}background:${['#FCF4F0','#FFD5FB','#C0D6FF'][k%3]};font-weight:700;font-size:clamp(18px,1.9vw,30px);line-height:1.25">“${esc(a.note)}”</div>`).join('')}</div></div>`}
       else if(lv.step===0)inner=`${prog}<div class="mid"><div class="k">Ranking the Stars · vraag ${i+1} van ${qs.length}</div><div class="tq">${esc(q.text)}</div></div>`;
       else{
         const r=ranking(q.id).list,st=lv.step;
