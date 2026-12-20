@@ -67,6 +67,20 @@ textarea{resize:vertical;min-height:64px}
 .opt{display:flex;gap:12px;align-items:center;text-align:start;border:3px solid transparent;background:rgba(255,255,255,.8);color:#6D0101;border-radius:22px;padding:14px 16px;font-weight:700;font-size:18px;cursor:pointer;min-height:56px}
 .opt b{font-family:Outfit;font-size:22px;width:36px;height:36px;border-radius:50%;background:#6D0101;color:#fff;display:grid;place-items:center;flex:none}
 .opt.sel{border-color:#6D0101;background:#fff}
+.tfopts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.tfb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:4px solid transparent;border-radius:28px;min-height:150px;font-size:44px;font-weight:800;cursor:pointer;color:#6D0101;transition:transform .15s}
+.tfb span{font-family:Outfit,sans-serif;font-size:24px}
+.tfb.tf0{background:#C8F7D4}.tfb.tf1{background:#FFD0D6}
+.tfb.sel{border-color:#6D0101;transform:scale(1.03)}
+.tfb.right{border-color:#1E8E4A;box-shadow:0 0 0 4px #1E8E4A}.tfb.wrong{opacity:.55}
+.tfb:disabled{cursor:default}
+.tvtf{display:grid;grid-template-columns:1fr 1fr;gap:2vw}
+.tvtf .tfb{min-height:22vh;font-size:clamp(50px,7vw,120px);cursor:default}
+.tvtf .tfb span{font-size:clamp(30px,4vw,70px)}
+.tvtf .tfb.dim{opacity:.25;transform:scale(.92)}
+.tvtf .tfb.stamp{animation:stamp .6s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes stamp{0%{transform:scale(.6) rotate(-8deg)}100%{transform:scale(1.05) rotate(-2deg)}}
+@media (prefers-reduced-motion:reduce){.tvtf .tfb.stamp{animation:none}}
 .opt.right{background:#C8F7D4;border-color:var(--ok)}
 .opt.wrong{background:#FFD0D6;border-color:var(--bad)}
 table{border-collapse:collapse;width:100%}th,td{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line);font-size:14px}th:first-child,td:first-child{text-align:start}
@@ -160,10 +174,35 @@ const qColor=(q,i)=>q?.color||COLORS[i%COLORS.length];
 const ansOf=(qid,t)=>S.quizAns.find(a=>a.id===qid+'__'+t);
 const deadline=()=>S.cfg.deadline?new Date(S.cfg.deadline):null;
 const locked=()=>{const d=deadline();return !!(d&&!isNaN(d)&&Date.now()>d.getTime()&&!S.cfg.reopen)};
-const isRight=(q,a)=>!!a&&(q.type==='open'?a.verdict===true:+a.choice===+q.correct&&a.choice!=null);
+const optsOf=q=>q.type==='tf'?['Waar','Niet waar']:(Array.isArray(q.opts)?q.opts:[]);
+const needOf=q=>q.type==='open'?Math.max(1,Math.min(10,+q.need||1)):1;
+const NUMW={twee:2,drie:3,vier:4,vijf:5,zes:6,zeven:7,acht:8,negen:9,tien:10,elf:11,twaalf:12,dertien:13,veertien:14,vijftien:15,zestien:16,zeventien:17,achttien:18,negentien:19,twintig:20};
+const STOPW=new Set(['de','het','een','fc','afc','the']);
+const words=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/(\d)[.,](?=\d{3}(\D|$))/g,'$1').replace(/(\d)([a-z])/g,'$1 $2').replace(/([a-z])(\d)/g,'$1 $2').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).map(w=>NUMW[w]!=null?String(NUMW[w]):w).filter(w=>!STOPW.has(w));
+function lev(a,b){if(a===b)return 0;let p=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+const tolOf=w=>/\d/.test(w)?0:w.length>=7?2:w.length>=4?1:0;
+const wsame=(v,w)=>v===w||(w.length>=4&&lev(v,w)<=tolOf(w));
+function closeTo(x,y){/* x = woorden van het antwoord, y = woorden van een goedgekeurd antwoord */
+  if(!x.length||!y.length)return false;
+  if(y.every(w=>x.some(v=>wsame(v,w))))return true;
+  const a=x.join('');if((a.length>=4||/^\d+$/.test(a))&&x.every(v=>y.some(w=>wsame(v,w))))return true;
+  return lev(a,y.join(''))<=tolOf(y.join(''));
+}
+const acceptOf=q=>String(q.accept||q.answer||'').split(/\n/).map(l=>l.split('/').map(words).filter(w=>w.length)).filter(l=>l.length);
+const itemsOf=a=>Array.isArray(a?.items)?a.items:a?.text?[a.text]:[];
+function autoCount(q,a){const lines=acceptOf(q),used=new Set();let c=0;
+  for(const it of itemsOf(a)){const iw=words(it);const k=lines.findIndex((l,i)=>!used.has(i)&&l.some(alt=>closeTo(iw,alt)));if(k>=0){used.add(k);c++}}
+  return Math.min(c,needOf(q))}
+function pts(q,a){if(!a)return 0;const P=+q.points||1;
+  if(a.verdict===true)return P;if(a.verdict===false)return 0;
+  if(q.type==='open'){const n=needOf(q),c=autoCount(q,a);return c>=n?P:q.partial?Math.round(P*c/n*2)/2:0}
+  return a.choice!=null&&+a.choice===+q.correct?P:0}
+const isRight=(q,a)=>!!a&&pts(q,a)>=(+q.points||1);
+const verdictTxt=(q,a)=>{if(!a)return 'Geen antwoord';const p=pts(q,a),P=+q.points||1;return p>=P?`✓ Goed, +${fmtP(p)}`:p>0?`½ Deels goed, +${fmtP(p)}`:'✕ Fout'};
+const fmtP=p=>String(p).replace('.',',');
 function scores(maxRound=Infinity){
   const s={A:+S.cfg.bonusA||0,B:+S.cfg.bonusB||0};
-  for(const q of S.quiz){if((+q.round||1)>maxRound)continue;for(const t of['A','B']){const a=ansOf(q.id,t);if(isRight(q,a))s[t]+=(+q.points||1)}}
+  for(const q of S.quiz){if((+q.round||1)>maxRound)continue;for(const t of['A','B']){const a=ansOf(q.id,t);s[t]+=pts(q,a)}}
   return s;
 }
 function ranking(qid){
@@ -349,15 +388,19 @@ function rLiveQuiz(me,lv){
   const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly;
   const by=a?.by?person(a.by)?.name:'';
   if(q.type==='open'){
+    const n=needOf(q);
     if(open){
-      const v=S.openDraft[key]??a?.text??'';
-      h+=`<label class="lbl" for="oa">Antwoord van ${esc(teamName(t))}</label><textarea id="oa" data-k="${esc(key)}" rows="2" placeholder="Typ jullie antwoord">${esc(v)}</textarea>
-      <div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendopen" data-q="${esc(q.id)}">Insturen</button></div>`;
-    }else h+=`<p>Jullie antwoord: <b>${a?.text?esc(a.text):'niets ingestuurd'}</b></p>`;
-    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||'')}</b></p><p style="font-weight:800">${a?.verdict===true?'✓ Goedgekeurd!':a?.verdict===false?'✕ Helaas, fout':'De host beoordeelt jullie antwoord…'}</p>`;
+      const v=S.openDraft[key]??itemsOf(a);
+      h+=`<label class="lbl" for="oa0">${n>1?`Geef ${n} antwoorden, één per vakje`:`Antwoord van ${esc(teamName(t))}`}</label>`+
+        Array.from({length:n},(_,j)=>n===1?`<textarea id="oa0" data-oa="${j}" data-k="${esc(key)}" rows="2" placeholder="Typ jullie antwoord">${esc(v[j]||'')}</textarea>`:`<input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="Antwoord ${j+1}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`).join('')+
+      `<div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendopen" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Een typfoutje is niet erg, de app kijkt zelf na.</p>`;
+    }else h+=`<p>Jullie antwoord: <b>${a?esc(itemsOf(a).filter(Boolean).join(' · ')):'niets ingestuurd'}</b></p>`;
+    if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||'')}</b></p><p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }else{
-    const opts=Array.isArray(q.opts)?q.opts:[];
-    h+=`<div class="opts">${opts.map((o,k)=>{let cls=a&&+a.choice===k?'sel':'';if(lv.phase==='reveal'){if(k===+q.correct)cls='right';else if(a&&+a.choice===k)cls='wrong'}return `<button class="opt ${cls}" data-act="choose" data-q="${esc(q.id)}" data-k="${k}" ${open?'':'disabled'}><b>${LETTERS[k]}</b>${esc(o)}</button>`}).join('')}</div>`;
+    const opts=optsOf(q);
+    if(q.type==='tf')h+=`<div class="tfopts">${opts.map((o,k)=>{let cls=a&&+a.choice===k?'sel':'';if(lv.phase==='reveal'){if(k===+q.correct)cls='right';else if(a&&+a.choice===k)cls='wrong'}return `<button class="tfb tf${k} ${cls}" data-act="choose" data-q="${esc(q.id)}" data-k="${k}" ${open?'':'disabled'}>${k===0?'👍':'👎'}<span>${o}</span></button>`}).join('')}</div>`;
+    else h+=`<div class="opts">${opts.map((o,k)=>{let cls=a&&+a.choice===k?'sel':'';if(lv.phase==='reveal'){if(k===+q.correct)cls='right';else if(a&&+a.choice===k)cls='wrong'}return `<button class="opt ${cls}" data-act="choose" data-q="${esc(q.id)}" data-k="${k}" ${open?'':'disabled'}><b>${LETTERS[k]}</b>${esc(o)}</button>`}).join('')}</div>`;
+    if(lv.phase==='reveal')h+=`<p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }
   h+=`<div style="margin-top:12px">${stHtml(key,'')}</div>`;
   if(a)h+=`<p class="small">Teamantwoord staat in de database${by?`, laatst gekozen door <b>${esc(by)}</b>`:''} om ${tm(a.at)}.</p>`;
@@ -394,10 +437,10 @@ function hLive(){
 }
 function judgeHtml(q){
   return ['A','B'].map(t=>{const a=ansOf(q.id,t);
-    let v=q.type==='open'?(a?.text?esc(a.text):'<span class="mute">nog niets</span>'):(a&&a.choice!=null?`${LETTERS[+a.choice]}: ${esc(q.opts?.[+a.choice]??'')}`:'<span class="mute">nog niets</span>');
+    let v=q.type==='open'?(a?esc(itemsOf(a).filter(Boolean).join(' · ')):'<span class="mute">nog niets</span>'):(a&&a.choice!=null?`${q.type==='tf'?'':LETTERS[+a.choice]+': '}${esc(optsOf(q)[+a.choice]??'')}`:'<span class="mute">nog niets</span>');
     let j='';
-    if(q.type==='open'&&a){const hint=norm(a.text)&&norm(a.text)===norm(q.answer)?' <span class="c-ok">(komt overeen)</span>':'';
-      j=`<div class="row">${hint}<button class="pill sm ${a.verdict===true?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm ${a.verdict===false?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`}
+    if(q.type==='open'&&a){const hint=`<span class="${pts(q,a)>0?'c-ok':'c-no'}">${a.verdict!=null?'Handmatig: ':'Automatisch: '}${verdictTxt(q,a)}</span>`;
+      j=`<div class="row">${hint}<button class="pill sm ${a.verdict===true?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm ${a.verdict===false?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button>${a.verdict!=null?`<button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="">Automatisch</button>`:''}</div>`}
     else if(a)j=isRight(q,a)?'<span class="c-ok">goed</span>':'<span class="c-no">fout</span>';
     return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(teamName(t))}</b><div>${v}</div></div>${j}</div>`}).join('')+(q.type==='open'?`<p class="small mute">Goede antwoord: ${esc(q.answer||'')}</p>`:'');
 }
@@ -437,18 +480,23 @@ function hRtsQs(){
 }
 function hQuiz(){
   const qs=quizQs(),samples=qs.filter(q=>q.sample).length;
-  return `<div class="card"><h3>Pubquizvragen (${qs.length})</h3><p class="small mute">Meerkeuze wordt automatisch nagekeken. Open vragen keur je zelf goed of af tijdens de quiz. Na elke ronde komt automatisch een tussenstand. Wijzigingen worden opgeslagen zodra je uit een veld klikt.</p>
+  return `<div class="card"><h3>Pubquizvragen (${qs.length})</h3><p class="small mute">De app kijkt alles automatisch na, ook open vragen (typfouten mogen). Klopt een oordeel niet, dan zet je het bij Inzendingen of op de tv handmatig op goed of fout. Na elke ronde komt automatisch een tussenstand. Wijzigingen worden opgeslagen zodra je uit een veld klikt.</p>
   <div class="row" style="margin-top:8px">${(rounds().length?rounds():[1]).map(r=>`<div class="grow"><label class="lbl" for="rn-${r}">Naam ronde ${r}</label><input id="rn-${r}" value="${esc(roundName(r))}" placeholder="Bijv. Oud &amp; nieuw" data-cfg="round${r}"></div>`).join('')}</div>
   ${samples?`<div class="row" style="margin-top:8px"><button class="pill sm danger" data-act="delsamples">${S.confirm==='samples'?'Zeker? Klik nog eens':`Verwijder alle ${samples} voorbeeldvragen`}</button></div>`:''}</div>
   ${qs.map((q,k)=>{const id=esc(q.id);const opts=Array.isArray(q.opts)?q.opts:['','','',''];return `<div class="ed"><div class="row between"><b style="font-family:Outfit;font-size:20px">Vraag ${k+1}${q.sample?' <span class="tag">voorbeeld</span>':''}</b><div class="row">${moveBtns('quiz',q,k,qs.length)}<button class="pill sm danger" data-act="delq" data-coll="quiz" data-id="${id}">${S.confirm==='quiz'+q.id?'Zeker?':'Verwijder'}</button></div></div>
   <div class="row"><div><label class="lbl" for="qr-${id}">Ronde</label><input id="qr-${id}" type="number" min="1" value="${esc(q.round||1)}" data-coll="quiz" data-id="${id}" data-f="round"></div>
-  <div><label class="lbl" for="qt-${id}">Soort</label><select id="qt-${id}" data-coll="quiz" data-id="${id}" data-f="type"><option value="mc" ${q.type!=='open'?'selected':''}>Meerkeuze</option><option value="open" ${q.type==='open'?'selected':''}>Open vraag</option></select></div>
+  <div><label class="lbl" for="qt-${id}">Soort</label><select id="qt-${id}" data-coll="quiz" data-id="${id}" data-f="type"><option value="mc" ${q.type!=='open'&&q.type!=='tf'?'selected':''}>Meerkeuze</option><option value="tf" ${q.type==='tf'?'selected':''}>Waar / niet waar</option><option value="open" ${q.type==='open'?'selected':''}>Open vraag</option></select></div>
   <div><label class="lbl" for="qp-${id}">Punten</label><input id="qp-${id}" type="number" min="0" value="${esc(q.points??1)}" data-coll="quiz" data-id="${id}" data-f="points"></div></div>
   <div><label class="lbl" for="qx-${id}">Vraag</label><textarea id="qx-${id}" rows="2" data-coll="quiz" data-id="${id}" data-f="text">${esc(q.text)}</textarea></div>
-  ${q.type==='open'?`<div><label class="lbl" for="qa-${id}">Goede antwoord</label><input id="qa-${id}" value="${esc(q.answer||'')}" data-coll="quiz" data-id="${id}" data-f="answer"></div>`
+  ${q.type==='tf'?`<div><label class="lbl" for="qc-${id}">Klopt de stelling?</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct"><option value="0" ${+q.correct!==1?'selected':''}>Waar</option><option value="1" ${+q.correct===1?'selected':''}>Niet waar</option></select></div>`
+  :q.type==='open'?`<div><label class="lbl" for="qa-${id}">Goede antwoord (dit zie je op de tv)</label><input id="qa-${id}" value="${esc(q.answer||'')}" data-coll="quiz" data-id="${id}" data-f="answer"></div>
+  <div><label class="lbl" for="qac-${id}">Wat keurt de app goed? Eén goed antwoord per regel, andere schrijfwijzen erachter met een /</label><textarea id="qac-${id}" rows="${Math.max(2,String(q.accept||'').split('\n').length)}" placeholder="${esc(q.answer||'Bijv. Julius Caesar / Caesar')}" data-coll="quiz" data-id="${id}" data-f="accept">${esc(q.accept||'')}</textarea><p class="small mute" style="margin:4px 0 0">Leeg = alleen het goede antwoord hierboven. Hoofdletters, accenten en kleine typfouten maken niet uit.</p></div>
+  <div class="row"><div><label class="lbl" for="qn-${id}">Aantal antwoorden dat een team moet geven</label><input id="qn-${id}" type="number" min="1" max="10" value="${esc(needOf(q))}" data-coll="quiz" data-id="${id}" data-f="need" style="max-width:120px"></div>
+  ${needOf(q)>1?`<label class="row" style="gap:8px"><input type="checkbox" ${q.partial?'checked':''} data-coll="quiz" data-id="${id}" data-f="partial" style="width:24px;min-height:24px"> Punten naar rato (deels goed telt mee)</label>`:''}</div>`
   :`<div class="row">${[0,1,2,3].map(i=>`<div><label class="lbl" for="qo${i}-${id}">Optie ${LETTERS[i]}</label><input id="qo${i}-${id}" value="${esc(opts[i]||'')}" data-coll="quiz" data-id="${id}" data-f="opt" data-i="${i}"></div>`).join('')}</div>
-  <div><label class="lbl" for="qc-${id}">Goede optie</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct">${[0,1,2,3].map(i=>`<option value="${i}" ${+q.correct===i?'selected':''}>${LETTERS[i]}${opts[i]?': '+esc(opts[i]):''}</option>`).join('')}</select></div>`}</div>`}).join('')}
-  <div class="row"><button class="pill pri" data-act="addquiz" data-t="mc">Meerkeuzevraag toevoegen</button><button class="pill" data-act="addquiz" data-t="open">Open vraag toevoegen</button></div>`;
+  <div><label class="lbl" for="qc-${id}">Goede optie</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct">${[0,1,2,3].map(i=>`<option value="${i}" ${+q.correct===i?'selected':''}>${LETTERS[i]}${opts[i]?': '+esc(opts[i]):''}</option>`).join('')}</select></div>`}
+  <div><label class="lbl" for="qe-${id}">Uitleg of leuk weetje bij het antwoord (mag leeg)</label><input id="qe-${id}" value="${esc(q.explain||'')}" data-coll="quiz" data-id="${id}" data-f="explain"></div></div>`}).join('')}
+  <div class="row"><button class="pill pri" data-act="addquiz" data-t="mc">Meerkeuzevraag toevoegen</button><button class="pill" data-act="addquiz" data-t="tf">Waar/niet waar toevoegen</button><button class="pill" data-act="addquiz" data-t="open">Open vraag toevoegen</button></div>`;
 }
 function hSet(){
   const c=S.cfg;
@@ -500,15 +548,17 @@ function rTv(){
   }else if(lv.t==='q'){
     const qs=quizQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
     if(q){bg=qColor(q,i+3);dk=false;const ph=lv.phase;
-      const opts=Array.isArray(q.opts)?q.opts:[];
+      const opts=optsOf(q);
       let body='';
-      if(q.type!=='open')body=`<div class="tvopts">${opts.map((o,k)=>`<div class="opt ${ph==='reveal'?(k===+q.correct?'right':''):''}"><b>${LETTERS[k]}</b>${esc(o)}</div>`).join('')}</div>`;
+      if(q.type==='tf')body=`<div class="tvtf">${opts.map((o,k)=>`<div class="tfb tf${k} ${ph==='reveal'?(k===+q.correct?'right stamp':'dim'):''}">${k===0?'👍':'👎'}<span>${o}</span></div>`).join('')}</div>`;
+      else if(q.type!=='open')body=`<div class="tvopts">${opts.map((o,k)=>`<div class="opt ${ph==='reveal'?(k===+q.correct?'right':''):''}"><b>${LETTERS[k]}</b>${esc(o)}</div>`).join('')}</div>`;
       else if(ph==='reveal')body=`<div class="teamc" style="background:#C8F7D4"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div>`;
+      if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);let v='';
         if(ph==='open')v=`<div class="ans">${a?'✓ Ingeleverd':'Denkt na…'}</div>`;
-        else{const txt=q.type==='open'?(a?.text||'—'):(a&&a.choice!=null?`${LETTERS[+a.choice]}: ${opts[+a.choice]??''}`:'—');
+        else{const txt=q.type==='open'?(itemsOf(a).filter(Boolean).join(' · ')||'—'):(a&&a.choice!=null?(q.type==='tf'?opts[+a.choice]:`${LETTERS[+a.choice]}: ${opts[+a.choice]??''}`):'—');
           v=`<div class="ans">${esc(txt)}</div>`;
-          if(ph==='reveal')v+=`<div class="k" style="opacity:1;margin-top:1vh">${!a?'Geen antwoord':q.type==='open'&&a.verdict==null?'Wordt beoordeeld…':isRight(q,a)?`✓ Goed, +${+q.points||1}`:'✕ Fout'}</div>`+(S.hostOk&&q.type==='open'&&a?`<div class="row" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:'')}
+          if(ph==='reveal')v+=`<div class="k" style="opacity:1;margin-top:1vh">${verdictTxt(q,a)}</div>`+(S.hostOk&&q.type==='open'&&a?`<div class="row" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:'')}
         return `<div class="teamc" style="${ph==='reveal'&&isRight(q,a)?'background:#C8F7D4':''}"><h3>${esc(teamName(t))}</h3>${v}</div>`};
       inner=`<div class="k">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${team('A')}${team('B')}</div></div>`;
     }
@@ -566,14 +616,14 @@ const A={
   choose:el=>{const me=meDoc();if(!me||!(me.team==='A'||me.team==='B'))return;const key=el.dataset.q+'__'+me.team;
     S.quizAns=S.quizAns.filter(a=>a.id!==key).concat([{id:key,q:el.dataset.q,team:me.team,choice:+el.dataset.k,by:me.id,at:Date.now()}]);
     save('quizAns/'+key,{q:el.dataset.q,team:me.team,choice:+el.dataset.k,by:me.id,at:Date.now()},key)},
-  sendopen:el=>{const me=meDoc();if(!me)return;const key=el.dataset.q+'__'+me.team;const ta=document.getElementById('oa');const text=(ta?.value||'').trim();if(!text)return toast('Typ eerst een antwoord');
-    S.openDraft[key]=text;ta?.blur();save('quizAns/'+key,{q:el.dataset.q,team:me.team,text,by:me.id,at:Date.now()},key)},
+  sendopen:el=>{const me=meDoc();if(!me)return;const key=el.dataset.q+'__'+me.team;const fs=[...document.querySelectorAll('[data-oa]')];const items=fs.map(f=>f.value.trim());const text=items.filter(Boolean).join(' · ');if(!text)return toast('Typ eerst een antwoord');
+    S.openDraft[key]=items;fs.forEach(f=>f.blur());save('quizAns/'+key,{q:el.dataset.q,team:me.team,text,items,by:me.id,at:Date.now()},key)},
   htab:el=>{S.htab=el.dataset.t;S.confirm=null;render()},
   nav:el=>nav(+el.dataset.d),
   golive:el=>setLive(el.dataset.k),
   fs:()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast('Volledig scherm wordt hier niet toegestaan. Gebruik F11 of de knop van je browser.'))}catch(e){toast('Volledig scherm wordt hier niet toegestaan.')}},
   ctlhide:()=>{S.ctlHide=!S.ctlHide;render()},
-  judge:el=>put('quizAns/'+el.dataset.id,{verdict:el.dataset.v==='1'}),
+  judge:el=>put('quizAns/'+el.dataset.id,{verdict:el.dataset.v===''?null:el.dataset.v==='1'}),
   bonus:el=>{const f='bonus'+el.dataset.t;setCfg({[f]:(+S.cfg[f]||0)+ +el.dataset.d})},
   addp:async()=>{const i=document.getElementById('newp');const n=(i?.value||'').trim();if(!n)return;i.value='';const id='p'+newId();if(await put('people/'+id,{name:n,team:'',o:Date.now()},true)){toast(n+' toegevoegd');if(!person(id))S.people=[...S.people,{id,name:n,team:'',o:Date.now()}];render();document.getElementById('newp')?.focus()}},
   delp:el=>{if(twoStep('p'+el.dataset.id))del('people/'+el.dataset.id)},
@@ -586,7 +636,7 @@ const A={
   delq:el=>{if(twoStep(el.dataset.coll+el.dataset.id))del(el.dataset.coll+'/'+el.dataset.id)},
   addrts:async()=>{const i=document.getElementById('newrts');const t=(i?.value||'').trim();if(!t)return;i.value='';const mx=Math.max(0,...S.rts.map(q=>+q.o||0));const rid='r'+newId();if(await put('rts/'+rid,{text:t,o:mx+1},true)){if(!S.rts.some(q=>q.id===rid))S.rts=[...S.rts,{id:rid,text:t,o:mx+1}];render();document.getElementById('newrts')?.focus()}},
   addquiz:async el=>{const mx=Math.max(0,...S.quiz.map(q=>+q.o||0));const r=Math.max(1,...S.quiz.map(q=>+q.round||1));
-    const d=el.dataset.t==='open'?{type:'open',text:'Nieuwe open vraag',answer:'',points:1,round:r,o:mx+1}:{type:'mc',text:'Nieuwe meerkeuzevraag',opts:['','','',''],correct:0,points:1,round:r,o:mx+1};
+    const d=el.dataset.t==='tf'?{type:'tf',text:'Nieuwe stelling',correct:0,points:1,round:r,o:mx+1}:el.dataset.t==='open'?{type:'open',text:'Nieuwe open vraag',answer:'',points:1,round:r,o:mx+1}:{type:'mc',text:'Nieuwe meerkeuzevraag',opts:['','','',''],correct:0,points:1,round:r,o:mx+1};
     if(await put('quiz/q'+newId(),d,true))toast('Vraag toegevoegd onderaan')},
   delsamples:async()=>{if(!twoStep('samples'))return;for(const q of S.quiz.filter(q=>q.sample))await del('quiz/'+q.id);toast('Voorbeeldvragen verwijderd')},
   cfgclear:el=>setCfg({[el.dataset.f]:''}),
@@ -619,8 +669,9 @@ document.addEventListener('change',async e=>{
   if(el.dataset.coll&&el.dataset.f){
     const {coll,id,f}=el.dataset;let v=el.value;let patch;
     if(f==='opt'){const q=S.quiz.find(x=>x.id===id);const o=(Array.isArray(q?.opts)?q.opts.slice():['','','','']);while(o.length<4)o.push('');o[+el.dataset.i]=v;patch={opts:o}}
-    else if(['round','points','correct'].includes(f))patch={[f]:Math.max(0,+v||0)||(f==='round'?1:0)};
-    else if(f==='type'){patch={type:v};const q=S.quiz.find(x=>x.id===id);if(v==='mc'&&!Array.isArray(q?.opts))Object.assign(patch,{opts:['','','',''],correct:0})}
+    else if(['round','points','correct','need'].includes(f))patch={[f]:Math.max(0,+v||0)||(f==='round'||f==='need'?1:0)};
+    else if(f==='partial')patch={partial:!!el.checked};
+    else if(f==='type'){patch={type:v};const q=S.quiz.find(x=>x.id===id);if(v==='mc'&&!Array.isArray(q?.opts))Object.assign(patch,{opts:['','','',''],correct:0});if(v==='tf')patch.correct=+q?.correct===1?1:0}
     else patch={[f]:f==='name'||f==='text'?v.trim():v};
     if(f==='correct')patch={correct:+v};
     if((f==='name'||f==='text')&&!patch[f])return toast('Mag niet leeg zijn');
@@ -628,7 +679,7 @@ document.addEventListener('change',async e=>{
     if(f==='type'){el.blur();schedule()}
   }
 });
-document.addEventListener('input',e=>{if(e.target.id==='oa')S.openDraft[e.target.dataset.k]=e.target.value});
+document.addEventListener('input',e=>{if(e.target.dataset.oa!=null)S.openDraft[e.target.dataset.k]=[...document.querySelectorAll('[data-oa]')].map(f=>f.value)});
 document.addEventListener('change',e=>{if(e.target.id==='note')saveNote(e.target.dataset.doc,e.target.value.trim())});
 document.addEventListener('submit',async e=>{
   if(e.target.id==='codef'){e.preventDefault();
