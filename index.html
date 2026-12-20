@@ -268,7 +268,8 @@ const roMsg=()=>S.readOnly?`<div class="banner err"><b>Opslaan wordt geweigerd d
 /* ---------- player ---------- */
 function rPlayer(){
   const c=connMsg();
-  const me=person(S.me);
+  let me=person(S.me);
+  if(me&&!(me.pinHash&&ls('nye-ok-'+me.id)===me.pinHash)){if(!S.pickId)S.pickId=me.id;me=null}
   if(!me)return rOnboard(c);
   const lv=parseKey(S.live.key);
   let h=`<div class="wrap"><div class="top"><div class="row">${avatar(me,40)}<div><b>${esc(me.name)}</b><div class="small mute">${me.team?esc(teamName(me.team)):'Nog geen team'}</div></div></div><button class="pill sm" data-act="unpick">Niet jij?</button></div>${c}${roMsg()}`;
@@ -279,7 +280,21 @@ function rPlayer(){
   }
   return h+`</div>`;
 }
+function rCode(p,c){
+  const has=!!p.pinHash;
+  return `<div class="onb"><div class="blob" style="width:340px;height:340px;right:-120px;top:-110px"></div>
+  <div class="wrap"><div style="margin-top:40px">${avatar(p,84)}</div><h1 style="font-size:clamp(40px,11vw,64px);margin-top:14px">Hoi ${esc(p.name)}!</h1>${c}
+  <form id="codef" data-id="${esc(p.id)}" style="margin-top:18px;max-width:360px">
+  ${has?`<p style="font-size:18px">Vul je eigen code van 4 cijfers in.</p>
+    <input id="pcode" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Jouw code" style="background:#FCF4F0;color:#6D0101;font-size:22px;letter-spacing:.3em">`
+  :`<p style="font-size:18px">Kies een eigen code van 4 cijfers. Zo kan niemand anders jouw ranking bekijken of aanpassen. Je hebt de code nodig als je later terugkomt of een ander apparaat gebruikt, dus onthoud hem goed.</p>
+    <label class="lbl" for="pcode" style="color:#FCF4F0">Jouw code</label><input id="pcode" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 cijfers" style="background:#FCF4F0;color:#6D0101;font-size:22px;letter-spacing:.3em">
+    <label class="lbl" for="pcode2" style="color:#FCF4F0;margin-top:10px">Nog een keer</label><input id="pcode2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Herhaal je code" style="background:#FCF4F0;color:#6D0101;font-size:22px;letter-spacing:.3em">`}
+  <div class="row" style="margin-top:16px"><button class="pill lime">${has?'Verder':'Code opslaan'}</button><button type="button" class="pill" data-act="unpick">Ik ben iemand anders</button></div></form>
+  ${has?`<p class="small" style="margin-top:24px;opacity:.8">Code vergeten? Vraag Nadieh of Hidde om hem te resetten, dan kies je een nieuwe. Je antwoorden blijven gewoon bewaard.</p>`:''}</div></div>`;
+}
 function rOnboard(c){
+  if(S.pickId&&person(S.pickId))return rCode(person(S.pickId),c);
   const ps=players();
   return `<div class="onb"><div class="blob" style="width:340px;height:340px;right:-120px;top:-110px"></div><div class="blob" style="width:160px;height:160px;left:-60px;bottom:8%;background:#F86C2F"></div>
   <div class="wrap"><p style="font-weight:700;margin-top:40px">31 december</p><h1>Oud &amp; nieuw<br>quiz</h1>
@@ -287,7 +302,7 @@ function rOnboard(c){
   ${c}<h2 style="font-size:26px;margin:20px 0 12px">Wie ben jij?</h2>
   <div class="pool">${ps.map(p=>`<button class="chip" data-act="pick" data-id="${esc(p.id)}">${avatar(p,40)}${esc(p.name)}</button>`).join('')||'<div class="card" style="color:var(--ink)"><b>Er staan nog geen deelnemers in.</b><p>Gast? Kom straks terug. Host? Voeg de namen toe in het hostscherm.</p></div>'}</div>
   ${ps.length?'':`<div class="row" style="margin-top:22px"><a class="pill lime" href="#host">Ik ben host: open het hostscherm</a></div>`}
-  <p class="small" style="margin-top:30px;opacity:.75">Je keuze wordt op dit apparaat onthouden. Op een ander apparaat kies je gewoon opnieuw je naam, je antwoorden staan dan nog steeds klaar.</p></div></div>`;
+  <p class="small" style="margin-top:30px;opacity:.75">De eerste keer kies je een eigen code van 4 cijfers, zodat alleen jij jouw antwoorden ziet. Op dit apparaat blijf je daarna ingelogd.</p></div></div>`;
 }
 function rtsDone(me,q){const a=S.rtsAns.find(x=>x.id===me.id+'__'+q.id);const n=(a?.order||[]).filter(id=>person(id)).length;return n===0?0:n>=S.people.length?2:1}
 function rRts(me){
@@ -403,6 +418,7 @@ function hPeople(){
   <div class="row"><div><label class="lbl" for="pt-${esc(p.id)}">Team</label><select id="pt-${esc(p.id)}" data-coll="people" data-id="${esc(p.id)}" data-f="team"><option value="">Geen team</option><option value="H" ${p.team==='H'?'selected':''}>Host (alleen ranking, geen quiz)</option><option value="A" ${p.team==='A'?'selected':''}>${esc(teamName('A'))}</option><option value="B" ${p.team==='B'?'selected':''}>${esc(teamName('B'))}</option></select></div>
   <label class="pill sm" style="flex:0 0 auto">${p.photo?'Andere foto':'Foto uploaden'}<input type="file" accept="image/*" data-pid="${esc(p.id)}" hidden></label>
   ${p.photo?`<button class="pill sm" data-act="nophoto" data-id="${esc(p.id)}">Foto weg</button>`:''}
+  ${p.pinHash?`<button class="pill sm" data-act="resetcode" data-id="${esc(p.id)}" title="Code is ingesteld">${S.confirm==='rc'+p.id?'Zeker? Klik nog eens':'Code resetten'}</button>`:'<span class="small mute" style="flex:0 0 auto">nog geen code</span>'}
   <button class="pill sm danger" data-act="delp" data-id="${esc(p.id)}">${S.confirm==='p'+p.id?'Zeker? Klik nog eens':'Verwijder'}</button></div></div>`).join('')}
 `;
 }
@@ -531,8 +547,9 @@ function nav(d){
   if(i>=0&&L[i].key!==S.live.key)setLive(L[i].key);
 }
 const A={
-  pick:el=>{S.me=el.dataset.id;lsSet('nye-me',S.me);S.rtsIdx=0;window.scrollTo(0,0);render()},
-  unpick:()=>{S.me=null;lsSet('nye-me',null);render()},
+  pick:el=>{S.pickId=el.dataset.id;window.scrollTo(0,0);render();setTimeout(()=>document.getElementById('pcode')?.focus(),50)},
+  unpick:()=>{if(S.me)lsSet('nye-ok-'+S.me,null);S.me=null;S.pickId=null;lsSet('nye-me',null);render()},
+  resetcode:el=>{if(twoStep('rc'+el.dataset.id))put('people/'+el.dataset.id,{pinHash:''}).then(ok=>ok&&toast('Code gereset. Diegene kiest bij de volgende keer een nieuwe.'))},
   goq:el=>{const need=+el.dataset.need||0;if(need&&+el.dataset.i>S.rtsIdx)return toast(`Plaats eerst nog ${need} ${need===1?'naam':'namen'}, dan kun je door.`);S.rtsIdx=+el.dataset.i;window.scrollTo(0,0);render()},
   place:el=>{const o=curOrder();if(!o.includes(el.dataset.id))setOrder([...o,el.dataset.id])},
   rm:el=>{const o=curOrder();o.splice(+el.dataset.k,1);setOrder(o)},
@@ -606,6 +623,14 @@ document.addEventListener('change',async e=>{
 document.addEventListener('input',e=>{if(e.target.id==='oa')S.openDraft[e.target.dataset.k]=e.target.value});
 document.addEventListener('change',e=>{if(e.target.id==='note')saveNote(e.target.dataset.doc,e.target.value.trim())});
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='codef'){e.preventDefault();
+    const id=e.target.dataset.id,p=person(id);if(!p)return;
+    const v=(document.getElementById('pcode')?.value||'').trim();
+    if(!/^\d{4,8}$/.test(v))return toast('Gebruik 4 cijfers.');
+    const h=await sha(id+'|'+v);
+    if(p.pinHash){if(h!==p.pinHash)return toast('Die code klopt niet.')}
+    else{const v2=(document.getElementById('pcode2')?.value||'').trim();if(v!==v2)return toast('De twee codes zijn niet hetzelfde.');if(!(await put('people/'+id,{pinHash:h})))return}
+    lsSet('nye-ok-'+id,h);lsSet('nye-me',id);S.me=id;S.pickId=null;S.rtsIdx=0;document.activeElement?.blur();window.scrollTo(0,0);render();return}
   if(e.target.id!=='pinf')return;e.preventDefault();
   const v=(document.getElementById('pin')?.value||'').trim();
   const ok=S.cfg.pinHash?(await sha(v))===S.cfg.pinHash:v==='2027';
