@@ -67,6 +67,13 @@ textarea{resize:vertical;min-height:64px}
 .opt{display:flex;gap:12px;align-items:center;text-align:start;border:3px solid transparent;background:rgba(255,255,255,.8);color:#6D0101;border-radius:22px;padding:14px 16px;font-weight:700;font-size:18px;cursor:pointer;min-height:56px}
 .opt b{font-family:Outfit;font-size:22px;width:36px;height:36px;border-radius:50%;background:#6D0101;color:#fff;display:grid;place-items:center;flex:none}
 .opt.sel{border-color:#6D0101;background:#fff}
+#ytl.hide iframe{position:fixed;right:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;border:0}
+#ytl.show iframe{position:fixed;border:0;border-radius:24px;z-index:20;background:#000}
+.ytwrap{display:flex;gap:2vw;align-items:stretch}.ytslot{flex:0 0 46%;aspect-ratio:16/9}
+.ytwait{display:flex;gap:3vw;align-items:center;background:rgba(255,255,255,.7);border-radius:32px;padding:3vh 3vw}
+.ytwait .note{font-size:clamp(60px,9vw,160px);animation:bob 1.2s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-12px) rotate(8deg)}}
+@media (prefers-reduced-motion:reduce){.ytwait .note{animation:none}}
 .rbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 0;background:var(--bg)}.rbar .pill{flex:none}.rbar .pill.on .mute{color:inherit}
 .tfopts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
 .tfb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:4px solid transparent;border-radius:28px;min-height:150px;font-size:44px;font-weight:800;cursor:pointer;color:#6D0101;transition:transform .15s}
@@ -139,7 +146,7 @@ table{border-collapse:collapse;width:100%}th,td{padding:8px 6px;text-align:cente
 <script src="firebase-config.js"></script>
 </head>
 <body>
-<div id="app"><div class="wrap"><h2>Oudejaarsquiz</h2><p class="mute">Laden…</p></div></div>
+<div id="app"><div class="wrap"><h2>Oudejaarsquiz</h2><p class="mute">Laden…</p></div></div><div id="ytl"></div>
 <div id="toast" class="toast" hidden></div>
 <script>
 {
@@ -286,6 +293,27 @@ function render(){
   const y=window.scrollY;
   app.innerHTML=v==='host'?rHost():v==='tv'?rTv():rPlayer();
   window.scrollTo(0,y);
+  syncYT();
+}
+const ytId=u=>{u=String(u||'').trim();const m=u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/)||u.match(/^([A-Za-z0-9_-]{11})$/);return m?m[1]:''};
+const tsec=v=>{v=String(v??'').trim();if(!v)return 0;if(v.includes(':')){const [m,x]=v.split(':');return Math.max(0,(+m||0)*60+(+x||0))}return Math.max(0,Math.round(+v||0))};
+let YT={key:'',ph:'',st:0};
+function ytCmd(func,args=[]){const f=document.getElementById('ytf');try{f&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args}),'*')}catch(e){}}
+function syncYT(){
+  const box=document.getElementById('ytl');if(!box)return;
+  const lv=view()==='tv'?parseKey(S.live.key):null;
+  const q=lv&&lv.t==='q'?S.quiz.find(x=>x.id===lv.id):null;
+  const id=q?ytId(q.yt):'';
+  if(!id){if(YT.key){box.innerHTML='';box.className='';YT={key:'',ph:'',st:0}}return}
+  const st=tsec(q.ytStart),len=Math.max(3,+q.ytLen||15),key=q.id+'|'+id+'|'+st+'|'+len;
+  if(YT.key!==key){
+    box.innerHTML=`<iframe id="ytf" src="https://www.youtube-nocookie.com/embed/${id}?start=${st}&end=${st+len}&controls=0&rel=0&playsinline=1&enablejsapi=1&autoplay=${lv.phase==='closed'?0:1}" allow="autoplay; encrypted-media" title="Fragment"></iframe>`;
+    YT={key,ph:lv.phase,st};
+  }else if(YT.ph!==lv.phase){YT.ph=lv.phase;if(lv.phase==='closed')ytCmd('pauseVideo');else{ytCmd('seekTo',[st,true]);ytCmd('playVideo')}}
+  box.className=lv.phase==='reveal'?'show':'hide';
+  const slot=document.querySelector('.ytslot'),f=box.firstElementChild;
+  if(f&&slot&&lv.phase==='reveal'){const r=slot.getBoundingClientRect();Object.assign(f.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})}
+  else if(f)Object.assign(f.style,{left:'',top:'',width:'',height:''});
 }
 function avatar(p,size=44){
   const st=`width:${size}px;height:${size}px`;
@@ -499,6 +527,10 @@ function hQuiz(){
   ${needOf(q)>1?`<label class="row" style="gap:8px"><input type="checkbox" ${q.partial?'checked':''} data-coll="quiz" data-id="${id}" data-f="partial" style="width:24px;min-height:24px"> Punten naar rato (deels goed telt mee)</label>`:''}</div>`
   :`<div class="row">${[0,1,2,3].map(i=>`<div><label class="lbl" for="qo${i}-${id}">Optie ${LETTERS[i]}</label><input id="qo${i}-${id}" value="${esc(opts[i]||'')}" data-coll="quiz" data-id="${id}" data-f="opt" data-i="${i}"></div>`).join('')}</div>
   <div><label class="lbl" for="qc-${id}">Goede optie</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct">${[0,1,2,3].map(i=>`<option value="${i}" ${+q.correct===i?'selected':''}>${LETTERS[i]}${opts[i]?': '+esc(opts[i]):''}</option>`).join('')}</select></div>`}
+  <div class="row"><div class="grow" style="flex:3 1 220px"><label class="lbl" for="qy-${id}">YouTube-link (optioneel, alleen het geluid speelt op de tv)</label><input id="qy-${id}" value="${esc(q.yt||'')}" placeholder="https://www.youtube.com/watch?v=…" data-coll="quiz" data-id="${id}" data-f="yt"></div>
+  <div style="flex:1 1 90px"><label class="lbl" for="qys-${id}">Start (m:ss)</label><input id="qys-${id}" value="${esc(q.ytStart||'')}" placeholder="0:00" data-coll="quiz" data-id="${id}" data-f="ytStart"></div>
+  <div style="flex:1 1 90px"><label class="lbl" for="qyl-${id}">Duur (sec)</label><input id="qyl-${id}" type="number" min="3" value="${esc(q.ytLen||15)}" data-coll="quiz" data-id="${id}" data-f="ytLen"></div></div>
+  ${q.yt?(ytId(q.yt)?`<p class="small" style="margin:0"><a href="https://www.youtube.com/watch?v=${ytId(q.yt)}&t=${tsec(q.ytStart)}" target="_blank" rel="noopener">Luister vanaf je starttijd op YouTube ↗</a></p>`:'<p class="small c-no" style="margin:0">Deze link herken ik niet als YouTube-video.</p>'):''}
   <div><label class="lbl" for="qe-${id}">Uitleg of leuk weetje bij het antwoord (mag leeg)</label><input id="qe-${id}" value="${esc(q.explain||'')}" data-coll="quiz" data-id="${id}" data-f="explain"></div></div>`}).join('')}
   <div class="row"><button class="pill pri" data-act="addquiz" data-t="mc">Meerkeuzevraag toevoegen</button><button class="pill" data-act="addquiz" data-t="tf">Waar/niet waar toevoegen</button><button class="pill" data-act="addquiz" data-t="open">Open vraag toevoegen</button></div>`;
 }
@@ -557,6 +589,10 @@ function rTv(){
       if(q.type==='tf')body=`<div class="tvtf">${opts.map((o,k)=>`<div class="tfb tf${k} ${ph==='reveal'?(k===+q.correct?'right stamp':'dim'):''}">${k===0?'👍':'👎'}<span>${o}</span></div>`).join('')}</div>`;
       else if(q.type!=='open')body=`<div class="tvopts">${opts.map((o,k)=>`<div class="opt ${ph==='reveal'?(k===+q.correct?'right':''):''}"><b>${LETTERS[k]}</b>${esc(o)}</div>`).join('')}</div>`;
       else if(ph==='reveal')body=`<div class="teamc" style="background:#C8F7D4"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div>`;
+      if(ytId(q.yt)){
+        if(ph==='reveal')body=`<div class="ytwrap"><div class="ytslot"></div><div class="teamc" style="background:#C8F7D4;flex:1"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div></div>`;
+        else body=`<div class="ytwait"><div class="note">🎵</div><div><div style="font-family:Outfit,sans-serif;font-weight:800;font-size:clamp(34px,4.5vw,80px);line-height:1.05">${ph==='open'?'Luister goed…':'Tijd is om!'}</div>${S.hostOk?`<div class="row" style="margin-top:1.5vh"><button class="pill" data-act="ytplay">▶ Speel fragment (nog eens) af</button><button class="pill" data-act="ytpause">❚❚ Pauze</button></div>`:''}</div></div>`;
+      }
       if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);let v='';
         if(ph==='open')v=`<div class="ans">${a?'✓ Ingeleverd':'Denkt na…'}</div>`;
@@ -627,6 +663,8 @@ const A={
   golive:el=>setLive(el.dataset.k),
   fs:()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast('Volledig scherm wordt hier niet toegestaan. Gebruik F11 of de knop van je browser.'))}catch(e){toast('Volledig scherm wordt hier niet toegestaan.')}},
   ctlhide:()=>{S.ctlHide=!S.ctlHide;render()},
+  ytplay:()=>{ytCmd('seekTo',[YT.st,true]);ytCmd('playVideo')},
+  ytpause:()=>ytCmd('pauseVideo'),
   judge:el=>put('quizAns/'+el.dataset.id,{verdict:el.dataset.v===''?null:el.dataset.v==='1'}),
   bonus:el=>{const f='bonus'+el.dataset.t;setCfg({[f]:(+S.cfg[f]||0)+ +el.dataset.d})},
   addp:async()=>{const i=document.getElementById('newp');const n=(i?.value||'').trim();if(!n)return;i.value='';const id='p'+newId();if(await put('people/'+id,{name:n,team:'',o:Date.now()},true)){toast(n+' toegevoegd');if(!person(id))S.people=[...S.people,{id,name:n,team:'',o:Date.now()}];render();document.getElementById('newp')?.focus()}},
@@ -674,6 +712,7 @@ document.addEventListener('change',async e=>{
   if(el.dataset.coll&&el.dataset.f){
     const {coll,id,f}=el.dataset;let v=el.value;let patch;
     if(f==='opt'){const q=S.quiz.find(x=>x.id===id);const o=(Array.isArray(q?.opts)?q.opts.slice():['','','','']);while(o.length<4)o.push('');o[+el.dataset.i]=v;patch={opts:o}}
+    else if(f==='ytLen')patch={ytLen:Math.max(3,+v||15)};
     else if(['round','points','correct','need'].includes(f))patch={[f]:Math.max(0,+v||0)||(f==='round'||f==='need'?1:0)};
     else if(f==='partial')patch={partial:!!el.checked};
     else if(f==='type'){patch={type:v};const q=S.quiz.find(x=>x.id===id);if(v==='mc'&&!Array.isArray(q?.opts))Object.assign(patch,{opts:['','','',''],correct:0});if(v==='tf')patch.correct=+q?.correct===1?1:0}
@@ -706,6 +745,7 @@ document.addEventListener('keydown',e=>{
   if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();nav(1)}
   else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();nav(-1)}
   else if(e.key==='f')A.fs();
+  else if(e.key==='p')A.ytplay();
 });
 addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 addEventListener('resize',()=>{if(view()==='tv')schedule()});
