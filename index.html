@@ -153,7 +153,7 @@ const players=()=>S.people.slice().sort((a,b)=>String(a.name).localeCompare(Stri
 const rtsQs=()=>S.rts.slice().sort(byO);
 const quizQs=()=>S.quiz.slice().sort((a,b)=>(+a.round||1)-(+b.round||1)||byO(a,b));
 const rounds=()=>[...new Set(quizQs().map(q=>+q.round||1))];
-const teamName=t=>t==='A'?(S.cfg.teamA||'Team Oliebol'):t==='B'?(S.cfg.teamB||'Team Bubbels'):'Geen team';
+const teamName=t=>t==='A'?(S.cfg.teamA||'Team Oliebol'):t==='B'?(S.cfg.teamB||'Team Bubbels'):t==='H'?'Host (speelt quiz niet mee)':'Geen team';
 const qColor=(q,i)=>q?.color||COLORS[i%COLORS.length];
 const ansOf=(qid,t)=>S.quizAns.find(a=>a.id===qid+'__'+t);
 const deadline=()=>S.cfg.deadline?new Date(S.cfg.deadline):null;
@@ -325,6 +325,7 @@ function rLiveQuiz(me,lv){
   if(!q)return `<div class="card"><p>Even wachten op de volgende vraag…</p></div>`;
   const col=qColor(q,i+3),t=me.team;
   let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ronde ${+q.round||1} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>`;
+  if(t==='H')return h+`<p><b>Jij bent host.</b> Jij speelt de quiz niet mee. Bedien de show via het hostscherm of het tv-scherm.</p></div>`;
   if(t!=='A'&&t!=='B')return h+`<p><b>Je zit nog niet in een team.</b> Vraag de host je in te delen.</p></div>`;
   const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly;
   const by=a?.by?person(a.by)?.name:'';
@@ -396,10 +397,10 @@ function hSubs(){
 }
 function hPeople(){
   const ps=players();const A=ps.filter(p=>p.team==='A').length,B=ps.filter(p=>p.team==='B').length;
-  return `<div class="card"><h3>Deelnemers (${ps.length})</h3><p class="small mute">Dit zijn de spelers. Jullie als hosts staan hier niet tussen, tenzij je jezelf toevoegt. ${esc(teamName('A'))}: ${A}, ${esc(teamName('B'))}: ${B}.</p>
+  return `<div class="card"><h3>Deelnemers (${ps.length})</h3><p class="small mute">Iedereen die gerankt wordt. Zet jezelf en Hidde erbij met team <b>Host</b>: dan worden jullie gerankt en kunnen jullie zelf ranken, maar spelen jullie de quiz niet mee en worden jullie niet in een team verdeeld. ${esc(teamName('A'))}: ${A}, ${esc(teamName('B'))}: ${B}.</p>
   <div class="row" style="margin-top:10px"><input id="newp" placeholder="Naam" class="grow" style="flex:1 1 200px"><button class="pill pri" data-act="addp">Toevoegen</button><button class="pill" data-act="shuffle">Teams willekeurig verdelen</button></div></div>
   ${ps.map(p=>`<div class="ed"><div class="row" style="flex-wrap:nowrap">${avatar(p,64)}<div class="grow"><label class="lbl" for="pn-${esc(p.id)}">Naam</label><input id="pn-${esc(p.id)}" value="${esc(p.name)}" data-coll="people" data-id="${esc(p.id)}" data-f="name"></div></div>
-  <div class="row"><div><label class="lbl" for="pt-${esc(p.id)}">Team</label><select id="pt-${esc(p.id)}" data-coll="people" data-id="${esc(p.id)}" data-f="team"><option value="">Geen team</option><option value="A" ${p.team==='A'?'selected':''}>${esc(teamName('A'))}</option><option value="B" ${p.team==='B'?'selected':''}>${esc(teamName('B'))}</option></select></div>
+  <div class="row"><div><label class="lbl" for="pt-${esc(p.id)}">Team</label><select id="pt-${esc(p.id)}" data-coll="people" data-id="${esc(p.id)}" data-f="team"><option value="">Geen team</option><option value="H" ${p.team==='H'?'selected':''}>Host (alleen ranking, geen quiz)</option><option value="A" ${p.team==='A'?'selected':''}>${esc(teamName('A'))}</option><option value="B" ${p.team==='B'?'selected':''}>${esc(teamName('B'))}</option></select></div>
   <label class="pill sm" style="flex:0 0 auto">${p.photo?'Andere foto':'Foto uploaden'}<input type="file" accept="image/*" data-pid="${esc(p.id)}" hidden></label>
   ${p.photo?`<button class="pill sm" data-act="nophoto" data-id="${esc(p.id)}">Foto weg</button>`:''}
   <button class="pill sm danger" data-act="delp" data-id="${esc(p.id)}">${S.confirm==='p'+p.id?'Zeker? Klik nog eens':'Verwijder'}</button></div></div>`).join('')}
@@ -552,7 +553,7 @@ const A={
   addp:async()=>{const i=document.getElementById('newp');const n=(i?.value||'').trim();if(!n)return;i.value='';const id='p'+newId();if(await put('people/'+id,{name:n,team:'',o:Date.now()},true)){toast(n+' toegevoegd');if(!person(id))S.people=[...S.people,{id,name:n,team:'',o:Date.now()}];render();document.getElementById('newp')?.focus()}},
   delp:el=>{if(twoStep('p'+el.dataset.id))del('people/'+el.dataset.id)},
   nophoto:async el=>{const old=person(el.dataset.id)?.photo;if(await put('people/'+el.dataset.id,{photo:''})&&old)del('photos/'+old)},
-  shuffle:async()=>{const ps=players().map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);for(let i=0;i<ps.length;i++)await put('people/'+ps[i].id,{team:i%2?'B':'A'});toast('Teams verdeeld')},
+  shuffle:async()=>{const ps=players().filter(p=>p.team!=='H').map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);for(let i=0;i<ps.length;i++)await put('people/'+ps[i].id,{team:i%2?'B':'A'});toast('Teams verdeeld')},
   ord:async el=>{const c=el.dataset.coll,list=c==='rts'?rtsQs():quizQs(),k=list.findIndex(q=>q.id===el.dataset.id),j=k+ +el.dataset.d;if(j<0||j>=list.length)return;
     const a=list[k],b=list[j];let oa=a.o??k,ob=b.o??j;if(oa===ob){oa=k;ob=j}
     if(c==='quiz'&&(+a.round||1)!==(+b.round||1)){await put('quiz/'+a.id,{round:+b.round||1});return}
