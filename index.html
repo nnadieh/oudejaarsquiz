@@ -419,7 +419,7 @@ function rLiveQuiz(me,lv){
   const qs=quizQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
   if(!q)return `<div class="card"><p>Even wachten op de volgende vraag…</p></div>`;
   const col=qColor(q,i+3),t=me.team;
-  let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>`;
+  let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>${qImg(q,'pic')?`<img src="${(lv.phase==='reveal'&&qImg(q))||qImg(q,'pic')}" alt="" style="display:block;max-width:100%;max-height:40vh;margin:0 auto 12px;border-radius:16px">`:''}`;
   if(t==='H')return h+`<p><b>Jij bent host.</b> Jij speelt de quiz niet mee. Bedien de show via het hostscherm of het tv-scherm.</p></div>`;
   if(!TEAMS.includes(t))return h+`<p><b>Je zit nog niet in een team.</b> Vraag de host je in te delen.</p></div>`;
   const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly;
@@ -546,6 +546,7 @@ function hQuiz(){
   <div style="flex:1 1 90px"><label class="lbl" for="qys-${id}">Start (m:ss)</label><input id="qys-${id}" value="${esc(q.ytStart||'')}" placeholder="0:00" data-coll="quiz" data-id="${id}" data-f="ytStart"></div>
   <div style="flex:1 1 90px"><label class="lbl" for="qyl-${id}">Duur (sec)</label><input id="qyl-${id}" type="number" min="3" value="${esc(q.ytLen||15)}" data-coll="quiz" data-id="${id}" data-f="ytLen"></div></div>
   ${q.yt?(ytId(q.yt)?`<p class="small" style="margin:0"><a href="https://www.youtube.com/watch?v=${ytId(q.yt)}&t=${tsec(q.ytStart)}" target="_blank" rel="noopener">Luister vanaf je starttijd op YouTube ↗</a></p>`:'<p class="small c-no" style="margin:0">Deze link herken ik niet als YouTube-video.</p>'):''}
+  <div class="row">${qImg(q,'pic')?`<img src="${qImg(q,'pic')}" alt="" style="height:70px;border-radius:12px">`:''}<label class="pill sm" style="flex:0 0 auto">${q.pic?'Andere foto':'Foto bij de vraag uploaden'}<input type="file" accept="image/*" data-qimg="${id}" data-fld="pic" hidden></label>${q.pic?`<button class="pill sm" data-act="noqimg" data-fld="pic" data-id="${id}">Foto weg</button>`:''}<span class="small mute">Bijv. een logo om te raden. Staat op de tv en de telefoons zodra de vraag open is.</span></div>
   <div class="row">${qImg(q)?`<img src="${qImg(q)}" alt="" style="height:70px;border-radius:12px">`:''}<label class="pill sm" style="flex:0 0 auto">${q.img?'Andere foto':'Foto bij het antwoord uploaden'}<input type="file" accept="image/*" data-qimg="${id}" hidden></label>${q.img?`<button class="pill sm" data-act="noqimg" data-id="${id}">Foto weg</button>`:''}<span class="small mute">Bijv. logo of cast, komt groot op de tv bij het goede antwoord.</span></div>
   <div><label class="lbl" for="qe-${id}">Uitleg of leuk weetje bij het antwoord (mag leeg)</label><input id="qe-${id}" value="${esc(q.explain||'')}" data-coll="quiz" data-id="${id}" data-f="explain"></div></div>`}).join('')}
   <div class="row"><button class="pill pri" data-act="addquiz" data-t="mc">Meerkeuzevraag toevoegen</button><button class="pill" data-act="addquiz" data-t="tf">Waar/niet waar toevoegen</button><button class="pill" data-act="addquiz" data-t="open">Open vraag toevoegen</button><button class="pill" data-act="addquiz" data-t="est">Schattingsvraag toevoegen</button></div>`;
@@ -610,7 +611,9 @@ function rTv(){
         if(ph==='reveal')body=`<div class="ytwrap">${qImg(q)?`<img class="qimg" src="${qImg(q)}" alt="">`:'<div class="ytslot"></div>'}<div class="teamc" style="background:#C8F7D4;flex:1"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div></div>`;
         else body=`<div class="ytwait"><div class="note">🎵</div><div><div style="font-family:Outfit,sans-serif;font-weight:800;font-size:clamp(34px,4.5vw,80px);line-height:1.05">${ph==='open'?'Luister goed…':'Tijd is om!'}</div>${S.hostOk?`<div class="row" style="margin-top:1.5vh"><button class="pill" data-act="ytplay">▶ Speel fragment (nog eens) af</button><button class="pill" data-act="ytpause">❚❚ Pauze</button></div>`:''}</div></div>`;
       }
-      if(ph==='reveal'&&qImg(q)&&!ytId(q.yt))body=`<div class="ytwrap"><img class="qimg" src="${qImg(q)}" alt=""><div style="flex:1;display:flex;flex-direction:column;gap:1.5vh;justify-content:center">${body}</div></div>`;
+      const shownImg=ph==='reveal'?(qImg(q)||qImg(q,'pic')):qImg(q,'pic');
+      if(shownImg&&!ytId(q.yt)&&!body)body=`<div style="display:flex;justify-content:center"><img class="qimg" src="${shownImg}" alt="" style="max-width:80%"></div>`;
+      else if(shownImg&&!ytId(q.yt))body=`<div class="ytwrap"><img class="qimg" src="${shownImg}" alt=""><div style="flex:1;display:flex;flex-direction:column;gap:1.5vh;justify-content:center">${body}</div></div>`;
       if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);let v='';
         if(ph==='open')v=`<div class="ans">${a?'✓ Ingeleverd':'Denkt na…'}</div>`;
@@ -655,7 +658,7 @@ async function shrinkWide(f){
   try{const bmp=await createImageBitmap(f);const k=Math.min(1,1100/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
     c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>700000&&q>.35){q-=.1;d=c.toDataURL('image/jpeg',q)}return d}catch(e){return null}
 }
-const qImg=q=>{const d=q?.img&&S.photos[q.img];return d&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d)?d:''};
+const qImg=(q,f='img')=>{const d=q?.[f]&&S.photos[q[f]];return d&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d)?d:''};
 async function shrink(f){
   try{const bmp=await createImageBitmap(f);const s=Math.min(bmp.width,bmp.height),o=Math.min(320,s);const c=document.createElement('canvas');c.width=c.height=o;
     c.getContext('2d').drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,o,o);
@@ -692,7 +695,7 @@ const A={
   bonus:el=>{const f='bonus'+el.dataset.t;setCfg({[f]:(+S.cfg[f]||0)+ +el.dataset.d})},
   addp:async()=>{const i=document.getElementById('newp');const n=(i?.value||'').trim();if(!n)return;i.value='';const id='p'+newId();if(await put('people/'+id,{name:n,team:'',o:Date.now()},true)){toast(n+' toegevoegd');if(!person(id))S.people=[...S.people,{id,name:n,team:'',o:Date.now()}];render();document.getElementById('newp')?.focus()}},
   delp:el=>{if(twoStep('p'+el.dataset.id))del('people/'+el.dataset.id)},
-  noqimg:async el=>{const old=S.quiz.find(x=>x.id===el.dataset.id)?.img;if(await put('quiz/'+el.dataset.id,{img:''})&&old)del('photos/'+old)},
+  noqimg:async el=>{const fld=el.dataset.fld==='pic'?'pic':'img';const old=S.quiz.find(x=>x.id===el.dataset.id)?.[fld];if(await put('quiz/'+el.dataset.id,{[fld]:''})&&old)del('photos/'+old)},
   nophoto:async el=>{const old=person(el.dataset.id)?.photo;if(await put('people/'+el.dataset.id,{photo:''})&&old)del('photos/'+old)},
   shuffle:async()=>{const ps=players().filter(p=>p.team!=='H').map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);for(let i=0;i<ps.length;i++)await put('people/'+ps[i].id,{team:TEAMS[i%TEAMS.length]});toast('Teams verdeeld')},
   ord:async el=>{const c=el.dataset.coll,list=c==='rts'?rtsQs():quizQs(),k=list.findIndex(q=>q.id===el.dataset.id),j=k+ +el.dataset.d;if(j<0||j>=list.length)return;
@@ -728,7 +731,7 @@ document.addEventListener('change',async e=>{
   if(el.type==='file'&&el.dataset.qimg){
     const f=el.files?.[0];el.value='';if(!f)return;const qid=el.dataset.qimg;
     toast('Foto uploaden…');
-    try{const d=await shrinkWide(f);if(!d)throw new Error('Deze foto kan de browser niet openen. Probeer een JPG of PNG.');const id='f'+newId();if(!(await put('photos/'+id,{d},true)))return;const old=S.quiz.find(x=>x.id===qid)?.img;await put('quiz/'+qid,{img:id});if(old)del('photos/'+old);toast('Foto opgeslagen ✓')}
+    try{const d=await shrinkWide(f);if(!d)throw new Error('Deze foto kan de browser niet openen. Probeer een JPG of PNG.');const id='f'+newId();if(!(await put('photos/'+id,{d},true)))return;const fld=el.dataset.fld==='pic'?'pic':'img';const old=S.quiz.find(x=>x.id===qid)?.[fld];await put('quiz/'+qid,{[fld]:id});if(old)del('photos/'+old);toast('Foto opgeslagen ✓')}
     catch(err){toast('Upload mislukt: '+(err?.message||err?.code||'onbekende fout'))}
     return;
   }
