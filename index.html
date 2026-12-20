@@ -187,7 +187,8 @@ const ansOf=(qid,t)=>S.quizAns.find(a=>a.id===qid+'__'+t);
 const deadline=()=>S.cfg.deadline?new Date(S.cfg.deadline):null;
 const locked=()=>{const d=deadline();return !!(d&&!isNaN(d)&&Date.now()>d.getTime()&&!S.cfg.reopen)};
 const optsOf=q=>q.type==='tf'?['Waar','Niet waar']:(Array.isArray(q.opts)?q.opts:[]);
-const needOf=q=>q.type==='open'?Math.max(1,Math.min(10,+q.need||1)):1;
+const slotsOf=q=>q.type==='open'&&q.slots?String(q.slots).split('|').map(x=>x.trim()):null;
+const needOf=q=>q.type==='open'?(slotsOf(q)?slotsOf(q).length:Math.max(1,Math.min(10,+q.need||1))):1;
 const NUMW={twee:2,drie:3,vier:4,vijf:5,zes:6,zeven:7,acht:8,negen:9,tien:10,elf:11,twaalf:12,dertien:13,veertien:14,vijftien:15,zestien:16,zeventien:17,achttien:18,negentien:19,twintig:20};
 const STOPW=new Set(['de','het','een','fc','afc','the']);
 const words=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/(\d)[.,](?=\d{3}(\D|$))/g,'$1').replace(/(\d)([a-z])/g,'$1 $2').replace(/([a-z])(\d)/g,'$1 $2').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).map(w=>NUMW[w]!=null?String(NUMW[w]):w).filter(w=>!STOPW.has(w));
@@ -202,19 +203,22 @@ function closeTo(x,y){/* x = woorden van het antwoord, y = woorden van een goedg
 }
 const acceptOf=q=>String(q.accept||q.answer||'').split(/\n/).map(l=>l.split('/').map(words).filter(w=>w.length)).filter(l=>l.length);
 const itemsOf=a=>Array.isArray(a?.items)?a.items:a?.text?[a.text]:[];
-function autoCount(q,a){const lines=acceptOf(q),used=new Set();let c=0;
+function slotHits(q,a){const sl=slotsOf(q),lines=String(q.accept||'').split(/\n/),it=itemsOf(a);
+  return sl.map((_,j)=>{const alts=String(lines[j]||'').split('/').map(words).filter(w=>w.length);const iw=words(it[j]||'');return !!iw.length&&alts.some(al=>closeTo(iw,al))})}
+const itemsTxt=(q,a)=>{const sl=slotsOf(q),it=itemsOf(a);return sl?sl.map((n,j)=>`${n}: ${it[j]||'—'}`).join(' · '):it.filter(Boolean).join(' · ')};
+function autoCount(q,a){if(slotsOf(q))return slotHits(q,a).filter(Boolean).length;const lines=acceptOf(q),used=new Set();let c=0;
   for(const it of itemsOf(a)){const iw=words(it);const k=lines.findIndex((l,i)=>!used.has(i)&&l.some(alt=>closeTo(iw,alt)));if(k>=0){used.add(k);c++}}
   return Math.min(c,needOf(q))}
 function pts(q,a){if(!a)return 0;const P=+q.points||1;
   if(a.verdict===true)return P;if(a.verdict===false)return 0;
   if(q.type==='est'){const d=estDiff(q,a);if(d==null)return 0;const ds=TEAMS.map(t=>estDiff(q,ansOf(q.id,t))).filter(x=>x!=null);return d===Math.min(...ds)?P:0}
-  if(q.type==='open'){const n=needOf(q),c=autoCount(q,a);return c>=n?P:q.partial?Math.round(P*c/n*2)/2:0}
+  if(q.type==='open'){const n=needOf(q),c=autoCount(q,a);return c>=n?P:(q.partial||slotsOf(q))?Math.round(P*c/n*2)/2:0}
   return a.choice!=null&&+a.choice===+q.correct?P:0}
 const parseNum=v=>{let t=String(v??'').trim().replace(/[\s€%]/g,'');if(!t)return null;if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t))t=t.replace(/\./g,'');t=t.replace(',','.');const n=parseFloat(t);return isFinite(n)?n:null};
 const fmtNum=n=>n==null?'':Number(n).toLocaleString('nl-NL');
 const estDiff=(q,a)=>{const n=a?parseNum(a.num??a.text):null,c=parseNum(q.num);return n==null||c==null?null:Math.abs(n-c)};
 const isRight=(q,a)=>!!a&&pts(q,a)>=(+q.points||1);
-const verdictTxt=(q,a)=>{if(!a)return 'Geen antwoord';if(q.type==='est'&&a.verdict==null){const p=pts(q,a),d=estDiff(q,a);return (p>0?`✓ Dichtstbij! +${fmtP(p)}`:'✕ Niet het dichtst')+(d!=null?` · ${fmtNum(d)} ernaast`:'')}const p=pts(q,a),P=+q.points||1;return p>=P?`✓ Goed, +${fmtP(p)}`:p>0?`½ Deels goed, +${fmtP(p)}`:'✕ Fout'};
+const verdictTxt=(q,a)=>{if(!a)return 'Geen antwoord';if(q.type==='est'&&a.verdict==null){const p=pts(q,a),d=estDiff(q,a);return (p>0?`✓ Dichtstbij! +${fmtP(p)}`:'✕ Niet het dichtst')+(d!=null?` · ${fmtNum(d)} ernaast`:'')}const p=pts(q,a),P=+q.points||1;if(slotsOf(q)&&a.verdict==null){const h=slotHits(q,a);return slotsOf(q).map((n,j)=>`${h[j]?'✓':'✕'} ${n}`).join(' · ')+` → +${fmtP(p)}`}return p>=P?`✓ Goed, +${fmtP(p)}`:p>0?`½ Deels goed, +${fmtP(p)}`:'✕ Fout'};
 const fmtP=p=>String(p).replace('.',',');
 function scores(maxRound=Infinity){
   const s={};for(const t of TEAMS)s[t]=+S.cfg['bonus'+t]||0;
@@ -434,10 +438,10 @@ function rLiveQuiz(me,lv){
     const n=needOf(q);
     if(open){
       const v=S.openDraft[key]??itemsOf(a);
-      h+=`<label class="lbl" for="oa0">${n>1?`Geef ${n} antwoorden, één per vakje`:`Antwoord van ${esc(teamName(t))}`}</label>`+
-        Array.from({length:n},(_,j)=>n===1?`<textarea id="oa0" data-oa="${j}" data-k="${esc(key)}" rows="2" placeholder="Typ jullie antwoord">${esc(v[j]||'')}</textarea>`:`<input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="${esc(String(q.slots||'').split('|')[j]||'Antwoord '+(j+1))}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`).join('')+
+      h+=`<label class="lbl" for="oa0">${slotsOf(q)?'':n>1?`Geef ${n} antwoorden, één per vakje`:`Antwoord van ${esc(teamName(t))}`}</label>`+
+        Array.from({length:n},(_,j)=>slotsOf(q)?`<label class="lbl" for="oa${j}">${esc(slotsOf(q)[j])} <span class="mute">(${fmtP(Math.round((+q.points||1)/n*2)/2)} punt)</span></label><input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="${esc(slotsOf(q)[j])}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`:n===1?`<textarea id="oa0" data-oa="${j}" data-k="${esc(key)}" rows="2" placeholder="Typ jullie antwoord">${esc(v[j]||'')}</textarea>`:`<input id="oa${j}" data-oa="${j}" data-k="${esc(key)}" placeholder="${esc(String(q.slots||'').split('|')[j]||'Antwoord '+(j+1))}" value="${esc(v[j]||'')}" style="margin-bottom:8px">`).join('')+
       `<div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendopen" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Een typfoutje is niet erg, de app kijkt zelf na.</p>`;
-    }else h+=`<p>Jullie antwoord: <b>${a?esc(itemsOf(a).filter(Boolean).join(' · ')):'niets ingestuurd'}</b></p>`;
+    }else h+=`<p>Jullie antwoord: <b>${a?esc(itemsTxt(q,a)):'niets ingestuurd'}</b></p>`;
     if(lv.phase==='reveal')h+=`<p>Goede antwoord: <b>${esc(q.answer||'')}</b></p><p style="font-weight:800">${verdictTxt(q,a)}</p>${q.explain?`<p>${esc(q.explain)}</p>`:''}`;
   }else{
     const opts=optsOf(q);
@@ -479,7 +483,7 @@ function hLive(){
 }
 function judgeHtml(q){
   return TEAMS.map(t=>{const a=ansOf(q.id,t);
-    let v=q.type==='est'?(a?esc(fmtNum(parseNum(a.text))||a.text):'<span class="mute">nog niets</span>'):q.type==='open'?(a?esc(itemsOf(a).filter(Boolean).join(' · ')):'<span class="mute">nog niets</span>'):(a&&a.choice!=null?`${q.type==='tf'?'':LETTERS[+a.choice]+': '}${esc(optsOf(q)[+a.choice]??'')}`:'<span class="mute">nog niets</span>');
+    let v=q.type==='est'?(a?esc(fmtNum(parseNum(a.text))||a.text):'<span class="mute">nog niets</span>'):q.type==='open'?(a?esc(itemsTxt(q,a)):'<span class="mute">nog niets</span>'):(a&&a.choice!=null?`${q.type==='tf'?'':LETTERS[+a.choice]+': '}${esc(optsOf(q)[+a.choice]??'')}`:'<span class="mute">nog niets</span>');
     let j='';
     if((q.type==='open'||q.type==='est')&&a){const hint=`<span class="${pts(q,a)>0?'c-ok':'c-no'}">${a.verdict!=null?'Handmatig: ':'Automatisch: '}${verdictTxt(q,a)}</span>`;
       j=`<div class="row">${hint}<button class="pill sm ${a.verdict===true?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm ${a.verdict===false?'on':''}" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button>${a.verdict!=null?`<button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="">Automatisch</button>`:''}</div>`}
@@ -537,9 +541,13 @@ function hQuiz(){
   <div class="grow"><label class="lbl" for="qa-${id}">Zo toon je het op de tv (mag leeg)</label><input id="qa-${id}" value="${esc(q.answer||'')}" placeholder="${esc(fmtNum(parseNum(q.num)))}" data-coll="quiz" data-id="${id}" data-f="answer"></div></div>${q.num!=null&&q.num!==''&&parseNum(q.num)==null?'<p class="small c-no">Dit is geen getal.</p>':''}`
   :q.type==='tf'?`<div><label class="lbl" for="qc-${id}">Klopt de stelling?</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct"><option value="0" ${+q.correct!==1?'selected':''}>Waar</option><option value="1" ${+q.correct===1?'selected':''}>Niet waar</option></select></div>`
   :q.type==='open'?`<div><label class="lbl" for="qa-${id}">Goede antwoord (dit zie je op de tv)</label><input id="qa-${id}" value="${esc(q.answer||'')}" data-coll="quiz" data-id="${id}" data-f="answer"></div>
+  ${slotsOf(q)?`<div class="ed" style="margin:0;background:transparent"><b>Losse vakjes</b><p class="small mute" style="margin:0">Elk vakje wordt apart nagekeken en levert ${fmtP(Math.round((+q.points||1)/needOf(q)*2)/2)} punt op. Meerdere goede antwoorden in één vakje? Zet ze achter elkaar met een /, dan is één ervan genoeg (bijv. Lady Gaga / Bruno Mars).</p>
+  ${slotsOf(q).map((nm,j)=>`<div class="row"><div style="flex:1 1 120px"><label class="lbl" for="qsn${j}-${id}">Vakje ${j+1}</label><input id="qsn${j}-${id}" value="${esc(nm)}" data-coll="quiz" data-id="${id}" data-f="slotname" data-i="${j}"></div><div class="grow" style="flex:3 1 220px"><label class="lbl" for="qsa${j}-${id}">Telt als goed</label><input id="qsa${j}-${id}" value="${esc(String(q.accept||'').split('\n')[j]||'')}" data-coll="quiz" data-id="${id}" data-f="slotacc" data-i="${j}"></div></div>`).join('')}
+  <div class="row"><button class="pill sm" data-act="slots" data-id="${id}" data-d="1">+ Vakje</button>${needOf(q)>1?`<button class="pill sm" data-act="slots" data-id="${id}" data-d="-1">− Vakje</button>`:''}<button class="pill sm" data-act="slots" data-id="${id}" data-d="0">Terug naar één antwoordveld</button></div></div>`:`
   <div><label class="lbl" for="qac-${id}">Wat keurt de app goed? Eén goed antwoord per regel, andere schrijfwijzen erachter met een /</label><textarea id="qac-${id}" rows="${Math.max(2,String(q.accept||'').split('\n').length)}" placeholder="${esc(q.answer||'Bijv. Julius Caesar / Caesar')}" data-coll="quiz" data-id="${id}" data-f="accept">${esc(q.accept||'')}</textarea><p class="small mute" style="margin:4px 0 0">Leeg = alleen het goede antwoord hierboven. Hoofdletters, accenten en kleine typfouten maken niet uit.</p></div>
   <div class="row"><div><label class="lbl" for="qn-${id}">Aantal antwoorden dat een team moet geven</label><input id="qn-${id}" type="number" min="1" max="10" value="${esc(needOf(q))}" data-coll="quiz" data-id="${id}" data-f="need" style="max-width:120px"></div>
-  ${needOf(q)>1?`<label class="row" style="gap:8px"><input type="checkbox" ${q.partial?'checked':''} data-coll="quiz" data-id="${id}" data-f="partial" style="width:24px;min-height:24px"> Punten naar rato (deels goed telt mee)</label>`:''}</div>`
+  ${needOf(q)>1?`<label class="row" style="gap:8px"><input type="checkbox" ${q.partial?'checked':''} data-coll="quiz" data-id="${id}" data-f="partial" style="width:24px;min-height:24px"> Punten naar rato (deels goed telt mee)</label>`:''}</div>
+  <div class="row"><button class="pill sm" data-act="slots" data-id="${id}" data-d="2">Losse vakjes gebruiken (bijv. artiest + titel)</button></div>`}`
   :`<div class="row">${[0,1,2,3].map(i=>`<div><label class="lbl" for="qo${i}-${id}">Optie ${LETTERS[i]}</label><input id="qo${i}-${id}" value="${esc(opts[i]||'')}" data-coll="quiz" data-id="${id}" data-f="opt" data-i="${i}"></div>`).join('')}</div>
   <div><label class="lbl" for="qc-${id}">Goede optie</label><select id="qc-${id}" data-coll="quiz" data-id="${id}" data-f="correct">${[0,1,2,3].map(i=>`<option value="${i}" ${+q.correct===i?'selected':''}>${LETTERS[i]}${opts[i]?': '+esc(opts[i]):''}</option>`).join('')}</select></div>`}
   <div class="row"><div class="grow" style="flex:3 1 220px"><label class="lbl" for="qy-${id}">YouTube-link (optioneel, alleen het geluid speelt op de tv)</label><input id="qy-${id}" value="${esc(q.yt||'')}" placeholder="https://www.youtube.com/watch?v=…" data-coll="quiz" data-id="${id}" data-f="yt"></div>
@@ -617,7 +625,7 @@ function rTv(){
       if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);let v='';
         if(ph==='open')v=`<div class="ans">${a?'✓ Ingeleverd':'Denkt na…'}</div>`;
-        else{const txt=q.type==='est'?(a?fmtNum(parseNum(a.text))||a.text:'—'):q.type==='open'?(itemsOf(a).filter(Boolean).join(' · ')||'—'):(a&&a.choice!=null?(q.type==='tf'?opts[+a.choice]:`${LETTERS[+a.choice]}: ${opts[+a.choice]??''}`):'—');
+        else{const txt=q.type==='est'?(a?fmtNum(parseNum(a.text))||a.text:'—'):q.type==='open'?(a?itemsTxt(q,a):'—'):(a&&a.choice!=null?(q.type==='tf'?opts[+a.choice]:`${LETTERS[+a.choice]}: ${opts[+a.choice]??''}`):'—');
           v=`<div class="ans">${esc(txt)}</div>`;
           if(ph==='reveal')v+=`<div class="k" style="opacity:1;margin-top:1vh">${verdictTxt(q,a)}</div>`+(S.hostOk&&q.type==='open'&&a?`<div class="row" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:'')}
         return `<div class="teamc" style="${ph==='reveal'&&isRight(q,a)?'background:#C8F7D4':''}"><h3>${esc(teamName(t))}</h3>${v}</div>`};
@@ -689,6 +697,10 @@ const A={
   golive:el=>setLive(el.dataset.k),
   fs:()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast('Volledig scherm wordt hier niet toegestaan. Gebruik F11 of de knop van je browser.'))}catch(e){toast('Volledig scherm wordt hier niet toegestaan.')}},
   ctlhide:()=>{S.ctlHide=!S.ctlHide;render()},
+  slots:el=>{const q=S.quiz.find(x=>x.id===el.dataset.id);if(!q)return;const d=+el.dataset.d,sl=slotsOf(q);
+    if(d===0)return put('quiz/'+q.id,{slots:'',need:sl?sl.length:1,partial:true});
+    if(d===2){const n=Math.max(2,needOf(q));return put('quiz/'+q.id,{slots:Array.from({length:n},(_,j)=>j===0?'Artiest':j===1?'Titel':'Vakje '+(j+1)).join('|')})}
+    const next=d>0?[...sl,'Vakje '+(sl.length+1)]:sl.slice(0,-1);put('quiz/'+q.id,{slots:next.join('|')})},
   ytplay:()=>{ytCmd('seekTo',[YT.st,true]);ytCmd('playVideo')},
   ytpause:()=>ytCmd('pauseVideo'),
   judge:el=>put('quizAns/'+el.dataset.id,{verdict:el.dataset.v===''?null:el.dataset.v==='1'}),
@@ -745,7 +757,10 @@ document.addEventListener('change',async e=>{
   if(el.dataset.cfg){const v=el.type==='checkbox'?el.checked:el.value;setCfg({[el.dataset.cfg]:v});toast('Opgeslagen');return}
   if(el.dataset.coll&&el.dataset.f){
     const {coll,id,f}=el.dataset;let v=el.value;let patch;
-    if(f==='opt'){const q=S.quiz.find(x=>x.id===id);const o=(Array.isArray(q?.opts)?q.opts.slice():['','','','']);while(o.length<4)o.push('');o[+el.dataset.i]=v;patch={opts:o}}
+    if(f==='slotname'||f==='slotacc'){const q=S.quiz.find(x=>x.id===id);const j=+el.dataset.i;
+      if(f==='slotname'){const sl=slotsOf(q).slice();sl[j]=v.trim()||('Vakje '+(j+1));patch={slots:sl.join('|')}}
+      else{const L=String(q.accept||'').split('\n');while(L.length<=j)L.push('');L[j]=v.replace(/\n/g,' ').trim();patch={accept:L.join('\n')}}}
+    else if(f==='opt'){const q=S.quiz.find(x=>x.id===id);const o=(Array.isArray(q?.opts)?q.opts.slice():['','','','']);while(o.length<4)o.push('');o[+el.dataset.i]=v;patch={opts:o}}
     else if(f==='ytLen')patch={ytLen:Math.max(3,+v||15)};
     else if(['round','points','correct','need'].includes(f))patch={[f]:Math.max(0,+v||0)||(f==='round'||f==='need'?1:0)};
     else if(f==='partial')patch={partial:!!el.checked};
