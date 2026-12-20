@@ -382,7 +382,7 @@ function rOnboard(c){
   const ps=players();
   return `<div class="onb"><div class="blob" style="width:340px;height:340px;right:-120px;top:-110px"></div><div class="blob" style="width:160px;height:160px;left:-60px;bottom:8%;background:#F86C2F"></div>
   <div class="wrap"><p style="font-weight:700;margin-top:40px">31 december</p><h1>Oud &amp; nieuw<br>quiz</h1>
-  <p style="font-size:19px;max-width:30ch;margin:16px 0 24px">Rangschik de groep vooraf, en speel op de avond live mee met je team.</p>
+  <p style="font-size:19px;max-width:34ch;margin:16px 0 8px">Hi! Als onderdeel van de pubquiz hebben we ook een ronde Ranking the Stars.</p><p style="font-size:17px;max-width:38ch;margin:0 0 24px">Het zou leuk zijn als je de groep wilt ranken. Jouw antwoorden worden onderdeel van de quiz. Thanks alvast!</p>
   ${c}<h2 style="font-size:26px;margin:20px 0 12px">Wie ben jij?</h2>
   <div class="pool">${ps.map(p=>`<button class="chip" data-act="pick" data-id="${esc(p.id)}">${avatar(p,40)}${esc(p.name)}</button>`).join('')||'<div class="card" style="color:var(--ink)"><b>Er staan nog geen deelnemers in.</b><p>Gast? Kom straks terug. Host? Voeg de namen toe in het hostscherm.</p></div>'}</div>
   ${ps.length?'':`<div class="row" style="margin-top:22px"><a class="pill lime" href="#host">Ik ben host: open het hostscherm</a></div>`}
