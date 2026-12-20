@@ -69,6 +69,7 @@ textarea{resize:vertical;min-height:64px}
 .opt.sel{border-color:#6D0101;background:#fff}
 #ytl.hide iframe{position:fixed;right:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;border:0}
 #ytl.show iframe{position:fixed;border:0;border-radius:24px;z-index:20;background:#000}
+.qimg{flex:0 0 46%;max-height:46vh;object-fit:contain;border-radius:24px;animation:stamp .6s cubic-bezier(.2,1.6,.4,1) both}
 .ytwrap{display:flex;gap:2vw;align-items:stretch}.ytslot{flex:0 0 46%;aspect-ratio:16/9}
 .ytwait{display:flex;gap:3vw;align-items:center;background:rgba(255,255,255,.7);border-radius:32px;padding:3vh 3vw}
 .ytwait .note{font-size:clamp(60px,9vw,160px);animation:bob 1.2s ease-in-out infinite alternate}
@@ -310,7 +311,7 @@ function syncYT(){
     box.innerHTML=`<iframe id="ytf" src="https://www.youtube-nocookie.com/embed/${id}?start=${st}&end=${st+len}&controls=0&rel=0&playsinline=1&enablejsapi=1&autoplay=${lv.phase==='closed'?0:1}" allow="autoplay; encrypted-media" title="Fragment"></iframe>`;
     YT={key,ph:lv.phase,st};
   }else if(YT.ph!==lv.phase){YT.ph=lv.phase;if(lv.phase==='closed')ytCmd('pauseVideo');else{ytCmd('seekTo',[st,true]);ytCmd('playVideo')}}
-  box.className=lv.phase==='reveal'?'show':'hide';
+  box.className=lv.phase==='reveal'&&!qImg(q)?'show':'hide';
   const slot=document.querySelector('.ytslot'),f=box.firstElementChild;
   if(f&&slot&&lv.phase==='reveal'){const r=slot.getBoundingClientRect();Object.assign(f.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})}
   else if(f)Object.assign(f.style,{left:'',top:'',width:'',height:''});
@@ -531,6 +532,7 @@ function hQuiz(){
   <div style="flex:1 1 90px"><label class="lbl" for="qys-${id}">Start (m:ss)</label><input id="qys-${id}" value="${esc(q.ytStart||'')}" placeholder="0:00" data-coll="quiz" data-id="${id}" data-f="ytStart"></div>
   <div style="flex:1 1 90px"><label class="lbl" for="qyl-${id}">Duur (sec)</label><input id="qyl-${id}" type="number" min="3" value="${esc(q.ytLen||15)}" data-coll="quiz" data-id="${id}" data-f="ytLen"></div></div>
   ${q.yt?(ytId(q.yt)?`<p class="small" style="margin:0"><a href="https://www.youtube.com/watch?v=${ytId(q.yt)}&t=${tsec(q.ytStart)}" target="_blank" rel="noopener">Luister vanaf je starttijd op YouTube ↗</a></p>`:'<p class="small c-no" style="margin:0">Deze link herken ik niet als YouTube-video.</p>'):''}
+  <div class="row">${qImg(q)?`<img src="${qImg(q)}" alt="" style="height:70px;border-radius:12px">`:''}<label class="pill sm" style="flex:0 0 auto">${q.img?'Andere foto':'Foto bij het antwoord uploaden'}<input type="file" accept="image/*" data-qimg="${id}" hidden></label>${q.img?`<button class="pill sm" data-act="noqimg" data-id="${id}">Foto weg</button>`:''}<span class="small mute">Bijv. logo of cast, komt groot op de tv bij het goede antwoord.</span></div>
   <div><label class="lbl" for="qe-${id}">Uitleg of leuk weetje bij het antwoord (mag leeg)</label><input id="qe-${id}" value="${esc(q.explain||'')}" data-coll="quiz" data-id="${id}" data-f="explain"></div></div>`}).join('')}
   <div class="row"><button class="pill pri" data-act="addquiz" data-t="mc">Meerkeuzevraag toevoegen</button><button class="pill" data-act="addquiz" data-t="tf">Waar/niet waar toevoegen</button><button class="pill" data-act="addquiz" data-t="open">Open vraag toevoegen</button></div>`;
 }
@@ -590,9 +592,10 @@ function rTv(){
       else if(q.type!=='open')body=`<div class="tvopts">${opts.map((o,k)=>`<div class="opt ${ph==='reveal'?(k===+q.correct?'right':''):''}"><b>${LETTERS[k]}</b>${esc(o)}</div>`).join('')}</div>`;
       else if(ph==='reveal')body=`<div class="teamc" style="background:#C8F7D4"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div>`;
       if(ytId(q.yt)){
-        if(ph==='reveal')body=`<div class="ytwrap"><div class="ytslot"></div><div class="teamc" style="background:#C8F7D4;flex:1"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div></div>`;
+        if(ph==='reveal')body=`<div class="ytwrap">${qImg(q)?`<img class="qimg" src="${qImg(q)}" alt="">`:'<div class="ytslot"></div>'}<div class="teamc" style="background:#C8F7D4;flex:1"><div class="k">Goede antwoord</div><div class="ans">${esc(q.answer||'')}</div></div></div>`;
         else body=`<div class="ytwait"><div class="note">🎵</div><div><div style="font-family:Outfit,sans-serif;font-weight:800;font-size:clamp(34px,4.5vw,80px);line-height:1.05">${ph==='open'?'Luister goed…':'Tijd is om!'}</div>${S.hostOk?`<div class="row" style="margin-top:1.5vh"><button class="pill" data-act="ytplay">▶ Speel fragment (nog eens) af</button><button class="pill" data-act="ytpause">❚❚ Pauze</button></div>`:''}</div></div>`;
       }
+      if(ph==='reveal'&&qImg(q)&&!ytId(q.yt))body=`<div class="ytwrap"><img class="qimg" src="${qImg(q)}" alt=""><div style="flex:1;display:flex;flex-direction:column;gap:1.5vh;justify-content:center">${body}</div></div>`;
       if(ph==='reveal'&&q.explain)body+=`<div class="k" style="opacity:1;font-size:clamp(18px,2vw,32px)">${esc(q.explain)}</div>`;
       const team=t=>{const a=ansOf(q.id,t);let v='';
         if(ph==='open')v=`<div class="ans">${a?'✓ Ingeleverd':'Denkt na…'}</div>`;
@@ -633,6 +636,11 @@ function saveNote(id,text){
 }
 function curOrder(){const me=meDoc(),q=rtsQs()[S.rtsIdx];if(!me||!q)return[];const id=me.id+'__'+q.id;return (S.drafts[id]||S.rtsAns.find(a=>a.id===id)?.order||[]).filter(x=>person(x))}
 async function sha(s){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('nye|'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return 'p'+hashStr('nye|'+s)}}
+async function shrinkWide(f){
+  try{const bmp=await createImageBitmap(f);const k=Math.min(1,1100/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>700000&&q>.35){q-=.1;d=c.toDataURL('image/jpeg',q)}return d}catch(e){return null}
+}
+const qImg=q=>{const d=q?.img&&S.photos[q.img];return d&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d)?d:''};
 async function shrink(f){
   try{const bmp=await createImageBitmap(f);const s=Math.min(bmp.width,bmp.height),o=Math.min(320,s);const c=document.createElement('canvas');c.width=c.height=o;
     c.getContext('2d').drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,o,o);
@@ -669,6 +677,7 @@ const A={
   bonus:el=>{const f='bonus'+el.dataset.t;setCfg({[f]:(+S.cfg[f]||0)+ +el.dataset.d})},
   addp:async()=>{const i=document.getElementById('newp');const n=(i?.value||'').trim();if(!n)return;i.value='';const id='p'+newId();if(await put('people/'+id,{name:n,team:'',o:Date.now()},true)){toast(n+' toegevoegd');if(!person(id))S.people=[...S.people,{id,name:n,team:'',o:Date.now()}];render();document.getElementById('newp')?.focus()}},
   delp:el=>{if(twoStep('p'+el.dataset.id))del('people/'+el.dataset.id)},
+  noqimg:async el=>{const old=S.quiz.find(x=>x.id===el.dataset.id)?.img;if(await put('quiz/'+el.dataset.id,{img:''})&&old)del('photos/'+old)},
   nophoto:async el=>{const old=person(el.dataset.id)?.photo;if(await put('people/'+el.dataset.id,{photo:''})&&old)del('photos/'+old)},
   shuffle:async()=>{const ps=players().filter(p=>p.team!=='H').map(p=>[Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);for(let i=0;i<ps.length;i++)await put('people/'+ps[i].id,{team:i%2?'B':'A'});toast('Teams verdeeld')},
   ord:async el=>{const c=el.dataset.coll,list=c==='rts'?rtsQs():quizQs(),k=list.findIndex(q=>q.id===el.dataset.id),j=k+ +el.dataset.d;if(j<0||j>=list.length)return;
@@ -701,6 +710,13 @@ const A={
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',async e=>{
   const el=e.target;
+  if(el.type==='file'&&el.dataset.qimg){
+    const f=el.files?.[0];el.value='';if(!f)return;const qid=el.dataset.qimg;
+    toast('Foto uploaden…');
+    try{const d=await shrinkWide(f);if(!d)throw new Error('Deze foto kan de browser niet openen. Probeer een JPG of PNG.');const id='f'+newId();if(!(await put('photos/'+id,{d},true)))return;const old=S.quiz.find(x=>x.id===qid)?.img;await put('quiz/'+qid,{img:id});if(old)del('photos/'+old);toast('Foto opgeslagen ✓')}
+    catch(err){toast('Upload mislukt: '+(err?.message||err?.code||'onbekende fout'))}
+    return;
+  }
   if(el.type==='file'&&el.dataset.pid){
     const f=el.files?.[0];el.value='';if(!f)return;
     toast('Foto uploaden…');
