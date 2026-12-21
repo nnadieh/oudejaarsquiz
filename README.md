@@ -50,3 +50,7 @@ Een webapp voor oudejaarsavond. Vooraf vullen gasten **Ranking the Stars** in en
 - In Firebase zie je alles terug onder **Firestore Database → Data**.
 - Het gratis abonnement biedt 50.000 keer lezen en 20.000 keer schrijven per dag. Dat is ruim genoeg voor 12 gasten.
 - De pincode is alleen bedoeld om nieuwsgierige gasten uit het hostscherm te houden. Het is geen echte beveiliging.
+
+## Als app op je telefoon
+- Gasten: open https://nnadieh.github.io/oudejaarsquiz/ in Safari (iPhone) of Chrome (Android) → Deel-knop → "Zet op beginscherm". Icoon: bordeaux "27 QUIZ".
+- Host: open https://nnadieh.github.io/oudejaarsquiz/#host en doe hetzelfde. Icoon: roze "27 HOST". De pincode wordt op dat apparaat onthouden (uitloggen kan in het hostscherm).

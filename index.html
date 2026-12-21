@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Oudejaarsquiz</title>
+<meta name="theme-color" content="#6D0101">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Oudejaarsquiz" id="apptitle">
+<link rel="manifest" href="manifest.json" id="manifest">
+<link rel="apple-touch-icon" href="icons/gast-180.png" id="touchicon">
+<link rel="icon" href="icons/gast-192.png" id="favicon">
+<script>/* host-app krijgt een eigen icoon en naam bij "Zet op beginscherm" */
+(function(){function apply(){var h=location.hash==='#host'||location.hash==='#tv';
+document.getElementById('manifest').href=h?'manifest-host.json':'manifest.json';
+document.getElementById('touchicon').href=h?'icons/host-180.png':'icons/gast-180.png';
+document.getElementById('favicon').href=h?'icons/host-192.png':'icons/gast-192.png';
+document.getElementById('apptitle').content=h?'Quiz Host':'Oudejaarsquiz';
+document.querySelector('meta[name=theme-color]').content=h?'#FFD5FB':'#6D0101';}
+apply();addEventListener('hashchange',apply);})();</script>
 <meta name="description" content="Een feestquiz-app voor oudejaarsavond. Gasten kiezen hun naam en rangschikken vooraf de groep per vraag (Ranking the Stars); op de avond doen twee teams live een pubquiz op hun telefoon. De host bestuurt een presentatie voor de tv met podium, tussenstanden en scorebord. Speels pastelontwerp met crème, roze, lichtblauw, oranje en bordeauxrood, ronde kaarten en pill-knoppen.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Outfit:wght@600;800;900&display=swap">
@@ -171,7 +187,7 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 
 let db=null;
 const S={photos:{},people:[],rts:[],quiz:[],rtsAns:[],quizAns:[],cfg:{},live:{},cfgExists:false,loaded:new Set(),slow:false,nodb:false,readOnly:false,
-  me:ls('nye-me'),hostOk:ss('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},st:{},confirm:null,ctlHide:false,openD:new Set()};
+  me:ls('nye-me'),hostOk:ss('nye-host')==='1'||ls('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},st:{},confirm:null,ctlHide:false,openD:new Set()};
 
 /* ---------- data helpers ---------- */
 const byO=(a,b)=>(a.o??0)-(b.o??0)||String(a.id).localeCompare(String(b.id));
@@ -745,7 +761,7 @@ const A={
       b.set(db.doc('cfg/main'),{teamA:'Team Oliebol',teamB:'Team Bubbels',teamC:'Team Sterretjes',bonusA:0,bonusB:0,bonusC:0},{merge:true});
       await b.commit();toast('Startinhoud geladen ✓')}catch(e){toast('Laden mislukt'+(e?.code?` (${e.code})`:''))}
   },
-  logout:()=>{S.hostOk=false;ssSet('nye-host',null);render()},
+  logout:()=>{S.hostOk=false;ssSet('nye-host',null);lsSet('nye-host',null);render()},
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',async e=>{
@@ -796,7 +812,7 @@ document.addEventListener('submit',async e=>{
   if(e.target.id!=='pinf')return;e.preventDefault();
   const v=(document.getElementById('pin')?.value||'').trim();
   const ok=S.cfg.pinHash?(await sha(v))===S.cfg.pinHash:v==='2027';
-  if(ok){S.hostOk=true;ssSet('nye-host','1');document.activeElement?.blur();render()}else toast('Verkeerde pincode');
+  if(ok){S.hostOk=true;ssSet('nye-host','1');lsSet('nye-host','1');document.activeElement?.blur();render()}else toast('Verkeerde pincode');
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&(e.target.id==='newp'||e.target.id==='newrts')){e.preventDefault();A[e.target.id==='newp'?'addp':'addrts']();return}

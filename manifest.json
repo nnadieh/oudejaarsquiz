@@ -1,0 +1,29 @@
+{
+ "name": "Oudejaarsquiz",
+ "short_name": "Quiz",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#6D0101",
+ "theme_color": "#6D0101",
+ "lang": "nl",
+ "icons": [
+  {
+   "src": "icons/gast-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/gast-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/gast-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "id": "./"
+}
