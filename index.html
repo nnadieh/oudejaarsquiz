@@ -188,7 +188,7 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 
 let db=null;
 const S={photos:{},people:[],rts:[],quiz:[],rtsAns:[],quizAns:[],cfg:{},live:{},cfgExists:false,loaded:new Set(),slow:false,nodb:false,readOnly:false,
-  me:ls('nye-me'),hostOk:ss('nye-host')==='1'||ls('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},st:{},confirm:null,ctlHide:false,openD:new Set()};
+  me:ls('nye-me'),hostOk:ss('nye-host')==='1'||ls('nye-host')==='1',rtsIdx:0,htab:'live',drafts:{},noteDraft:{},openDraft:{},rgDraft:{},st:{},confirm:null,ctlHide:false,openD:new Set()};
 
 /* ---------- data helpers ---------- */
 const byO=(a,b)=>(a.o??0)-(b.o??0)||String(a.id).localeCompare(String(b.id));
@@ -240,8 +240,17 @@ const estDiff=(q,a)=>{const n=a?parseNum(a.num??a.text):null,c=parseNum(q.num);r
 const isRight=(q,a)=>!!a&&pts(q,a)>=(+q.points||1);
 const verdictTxt=(q,a)=>{if(!a)return 'Geen antwoord';if(q.type==='est'&&a.verdict==null){const p=pts(q,a),d=estDiff(q,a);return (p>0?`✓ Dichtstbij! +${fmtP(p)}`:'✕ Niet het dichtst')+(d!=null?` · ${fmtNum(d)} ernaast`:'')}const p=pts(q,a),P=+q.points||1;if(slotsOf(q)&&a.verdict==null){const h=slotHits(q,a);return slotsOf(q).map((n,j)=>`${h[j]?'✓':'✕'} ${n}`).join(' · ')+` → +${fmtP(p)}`}return p>=P?`✓ Goed, +${fmtP(p)}`:p>0?`½ Deels goed, +${fmtP(p)}`:'✕ Fout'};
 const fmtP=p=>String(p).replace('.',',');
+/* Ranking the Stars als spel: elk team voorspelt plek 1, 2, 3 en de laatste plek. RTS_PTS punt per goede plek. */
+const RTS_PTS=1;
+const leadOf=t=>S.quizAns.find(a=>a.id==='lead__'+t)?.by||'';
+const rgOf=(qid,t)=>S.quizAns.find(a=>a.id==='rts-'+qid+'__'+t);
+function rtsTruth(qid){const l=ranking(qid).list.filter(x=>x.avg!=null);return l.length<4?null:[l[0].p.id,l[1].p.id,l[2].p.id,l[l.length-1].p.id]}
+function rtsHits(qid,t){const g=rgOf(qid,t)?.rg,tr=rtsTruth(qid);if(!Array.isArray(g)||!tr)return [false,false,false,false];return tr.map((id,j)=>g[j]===id)}
+const rtsPts=(qid,t)=>rtsHits(qid,t).filter(Boolean).length*RTS_PTS;
+const RG_LBL=['Plek 1','Plek 2','Plek 3','Laatste plek'];
 function scores(maxRound=Infinity){
   const s={};for(const t of TEAMS)s[t]=+S.cfg['bonus'+t]||0;
+  for(const q of rtsQs())for(const t of TEAMS)s[t]+=rtsPts(q.id,t);
   for(const q of S.quiz){if((+q.round||1)>maxRound)continue;for(const t of TEAMS){const a=ansOf(q.id,t);s[t]+=pts(q,a)}}
   return s;
 }
@@ -381,7 +390,9 @@ function rPlayer(){
   if(!me)return rOnboard(c);
   const lv=parseKey(S.live.key);
   let h=`<div class="wrap"><div class="top"><div class="row">${avatar(me,40)}<div><b>${esc(me.name)}</b><div class="small mute">${me.team?esc(teamName(me.team))+(TEAMS.includes(me.team)&&showOn()?' met '+esc(players().filter(p=>p.team===me.team&&p.id!==me.id).map(p=>p.name).join(', ')||'niemand'):''):'Nog geen team'}</div></div></div><button class="pill sm" data-act="unpick">Niet jij?</button></div>${c}${roMsg()}`;
+  if(lv&&showOn()&&TEAMS.includes(me.team)&&lv.t!=='final')h+=leadBox(me);
   if(lv&&lv.t==='q'&&showOn())h+=rLiveQuiz(me,lv);
+  else if(lv&&lv.t==='r'&&showOn()&&rtsQs().some(q=>q.id===lv.id))h+=rRtsGuess(me,lv);
   else{
     if(lv&&showOn())h+=`<div class="banner live"><b>De show is begonnen.</b> Kijk mee op de tv. Zodra de pubquiz start, verschijnen de vragen hier vanzelf.</div>`;
     h+=rRts(me);
@@ -443,6 +454,32 @@ function rRts(me){
   <div style="margin-top:12px">${stHtml(docId,server?`✓ Opgeslagen in de database (${order.length} van ${total} geplaatst)`:'Nog niets ingevuld voor deze vraag')}</div></div>
   <div class="row between"><button class="pill" data-act="goq" data-i="${i-1}" ${i===0?'disabled':''}>Vorige</button><button class="pill pri" data-act="goq" data-i="${i+1}" data-need="${pool.length&&!lk?pool.length:0}">${i===qs.length-1?'Overzicht':'Volgende'}</button></div>${dl}`;
 }
+function leadBox(me){
+  const t=me.team,l=leadOf(t),lp=person(l);
+  if(!l||!lp)return `<div class="card" style="border:3px solid #F86C2F"><h3>Wie is de teamleider?</h3><p>Eén persoon per team vult alle antwoorden in, voor Ranking the Stars en de pubquiz. De rest kijkt op die telefoon mee of hier op die van zichzelf.</p><button class="pill pri" data-act="belead">Ik ben teamleider</button></div>`;
+  if(l===me.id)return `<div class="banner live"><b>Jij bent teamleider</b> van ${esc(teamName(t))}. Jij vult de antwoorden in.</div>`;
+  return `<div class="banner"><b>${esc(lp.name)}</b> is teamleider en vult de antwoorden in. Jij kijkt mee. <button class="pill sm" data-act="belead" style="margin-left:6px">${S.confirm==='lead'+t?'Zeker? Tik nog een keer':'Ik neem het over'}</button></div>`;
+}
+function rRtsGuess(me,lv){
+  const qs=rtsQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
+  let h=`<div class="q" style="background:${qColor(q,i)}"><span class="tag">Ranking the Stars · vraag ${i+1} van ${qs.length}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>`;
+  if(me.team==='H')return h+`<p><b>Jij bent host.</b> De teams voorspellen nu de uitslag.</p></div>`;
+  if(!TEAMS.includes(me.team))return h+`<p><b>Je zit nog niet in een team.</b> Vraag de host je in te delen.</p></div>`;
+  const t=me.team,key='rts-'+q.id+'__'+t,a=rgOf(q.id,t),open=lv.step===0&&!S.readOnly,mine=leadOf(t)===me.id;
+  const g=S.rgDraft[key]??(a?.rg||['','','','']);
+  if(open){
+    h+=`<p>Wie staat er volgens de groep op 1, 2 en 3, en wie op de laatste plek? Elke goede plek is ${RTS_PTS} punt.</p>`;
+    h+=RG_LBL.map((L,j)=>`<label class="lbl" for="rg${j}">${L}</label><select id="rg${j}" data-rg="${j}" data-k="${esc(key)}" ${mine?'':'disabled'} style="margin-bottom:8px"><option value="">Kies…</option>${players().map(p=>`<option value="${esc(p.id)}" ${g[j]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`).join('');
+    h+=mine?`<div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendrg" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Je kunt het aanpassen tot de host verder klikt.</p>`:`<p class="small">${leadOf(t)?'Alleen de teamleider kan invullen. Overleg samen!':'Kies eerst een teamleider hierboven.'}</p>`;
+  }else{
+    const hits=lv.step>=4?rtsHits(q.id,t):null;
+    h+=a?`<div>${RG_LBL.map((L,j)=>`<p style="margin:4px 0">${L}: <b>${esc(person(a.rg?.[j])?.name||'—')}</b>${hits?(hits[j]?' ✓':' ✕'):''}</p>`).join('')}</div>`:`<p>Jullie hebben niets ingestuurd.</p>`;
+    h+=hits?`<p style="font-weight:800">+${rtsPts(q.id,t)} ${rtsPts(q.id,t)===1?'punt':'punten'} voor ${esc(teamName(t))}</p>`:`<p class="small">De antwoorden zijn dicht. Kijk naar de tv.</p>`;
+  }
+  h+=`<div style="margin-top:12px">${stHtml(key,'')}</div>`;
+  if(a)h+=`<p class="small">Ingestuurd door <b>${esc(person(a.by)?.name||'?')}</b> om ${tm(a.at)}.</p>`;
+  return h+`</div>`;
+}
 function rLiveQuiz(me,lv){
   const qs=quizQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
   if(!q)return `<div class="card"><p>Even wachten op de volgende vraag…</p></div>`;
@@ -450,7 +487,7 @@ function rLiveQuiz(me,lv){
   let h=`<div class="q" style="background:${col}"><span class="tag">Pubquiz · ${esc(roundLabel(+q.round||1))} · vraag ${i+1}</span><div class="big" style="margin:12px 0">${esc(q.text)}</div>${qImg(q,'pic')?`<img src="${(lv.phase==='reveal'&&qImg(q))||qImg(q,'pic')}" alt="" style="display:block;max-width:100%;max-height:40vh;margin:0 auto 12px;border-radius:16px">`:''}`;
   if(t==='H')return h+`<p><b>Jij bent host.</b> Jij speelt de quiz niet mee. Bedien de show via het hostscherm of het tv-scherm.</p></div>`;
   if(!TEAMS.includes(t))return h+`<p><b>Je zit nog niet in een team.</b> Vraag de host je in te delen.</p></div>`;
-  const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly;
+  const key=q.id+'__'+t,a=ansOf(q.id,t),open=lv.phase==='open'&&!S.readOnly&&leadOf(t)===me.id;
   const by=a?.by?person(a.by)?.name:'';
   if(q.type==='est'){
     if(open){const v=S.openDraft[key]??[a?.text??''];
@@ -475,7 +512,7 @@ function rLiveQuiz(me,lv){
   }
   h+=`<div style="margin-top:12px">${stHtml(key,'')}</div>`;
   if(a)h+=`<p class="small">Teamantwoord staat in de database${by?`, laatst gekozen door <b>${esc(by)}</b>`:''} om ${tm(a.at)}.</p>`;
-  h+=`<p class="small">${lv.phase==='open'?'Overleg met je team. Iedereen in het team kan het antwoord kiezen of aanpassen tot de host de vraag sluit.':lv.phase==='closed'?'De antwoorden zijn dicht. Kijk naar de tv.':''}</p></div>`;
+  h+=`<p class="small">${lv.phase==='open'?(leadOf(t)===me.id?'Overleg met je team. Jij kunt het antwoord aanpassen tot de host de vraag sluit.':'Overleg met je team. Alleen de teamleider kan het antwoord invullen.'):lv.phase==='closed'?'De antwoorden zijn dicht. Kijk naar de tv.':''}</p></div>`;
   return h;
 }
 
@@ -496,6 +533,8 @@ function hLive(){
   const lv=parseKey(cur);
   let judge='';
   if(lv?.t==='q'){const q=S.quiz.find(x=>x.id===lv.id);if(q)judge=`<div class="card"><h3>Teamantwoorden nu</h3>${judgeHtml(q)}</div>`}
+  if(lv?.t==='r'&&rtsQs().some(q=>q.id===lv.id))judge=`<div class="card"><h3>Voorspellingen van de teams</h3>${TEAMS.map(t=>{const a=rgOf(lv.id,t),hh=rtsHits(lv.id,t);return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(teamName(t))}</b> ${a?`· ${RG_LBL.map((L,j)=>`${L}: ${esc(person(a.rg?.[j])?.name||'—')}${lv.step>=4?(hh[j]?' ✓':' ✕'):''}`).join(' · ')}${lv.step>=4?` → +${rtsPts(lv.id,t)}`:''}`:'· nog niets'}</div>`}).join('')}<p class="small mute">Zodra je verder klikt, gaan de voorspellingen dicht.</p></div>`;
+  judge+=`<div class="card"><h3>Teamleiders</h3>${TEAMS.map(t=>`<div class="row" style="padding:4px 0"><b style="min-width:150px">${esc(teamName(t))}</b><select data-lead="${t}"><option value="">Nog niemand</option>${players().filter(p=>p.team===t).map(p=>`<option value="${esc(p.id)}" ${leadOf(t)===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`).join('')}<p class="small mute">Wie hier staat, vult op de telefoon de antwoorden in. Een teamgenoot kan het ook zelf overnemen.</p></div>`;
   const sc=scores();
   return `<div class="card"><div class="row between"><div><span class="lbl">Nu op de tv</span><h3>${idx>=0?esc(L[idx].label):'Nog niet gestart'}</h3><span class="small mute">${idx>=0?`Dia ${idx+1} van ${L.length}`:''}</span></div>
   <div class="row"><button class="pill" data-act="nav" data-d="-1">Vorige</button><button class="pill lime" data-act="nav" data-d="1">${idx<0?'Start de show':'Volgende'}</button></div></div>
@@ -607,20 +646,23 @@ function rTv(){
     ${TEAMS.some(t=>players().some(p=>p.team===t))?`<div class="teams" style="margin-top:3vh;width:100%">${TEAMS.map(t=>`<div class="teamc" style="color:#6D0101;background:#FCF4F0"><h3>${esc(teamName(t))}</h3><div class="row" style="margin-top:1.5vh;justify-content:center">${players().filter(p=>p.team===t).map(p=>`<span class="row" style="gap:6px;font-weight:700">${avatar(p,clampPx(50))}${esc(p.name)}</span>`).join('')}</div></div>`).join('')}</div>`:`<div class="avs">${players().map(p=>`<div>${avatar(p,90)}${esc(p.name)}</div>`).join('')}</div>`}</div>`;
   }else if(lv.t==='rts-intro'){
     bg='#C0D6FF';dk=false;
-    inner=`<div class="mid"><div class="k">Deel 1</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Ranking the Stars</div><div class="tq sm" style="max-width:30ch">Jullie hebben elkaar gerangschikt. ${S.rtsAns.filter(a=>a.order?.length).length} inzendingen later is het tijd voor de waarheid.</div></div>`;
+    inner=`<div class="mid"><div class="k">Deel 1</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Ranking the Stars</div><div class="tq sm" style="max-width:30ch">Jullie hebben elkaar gerangschikt. ${S.rtsAns.filter(a=>a.order?.length).length} inzendingen later is het tijd voor de waarheid.</div><div class="tq sm" style="max-width:34ch;margin-top:2vh">Per vraag voorspelt elk team wie er op 1, 2, 3 en op de laatste plek staat. Elke goede plek is ${RTS_PTS} punt voor de pubquiz. De teamleider vult in.</div></div>`;
   }else if(lv.t==='r'){
     const qs=rtsQs(),i=qs.findIndex(q=>q.id===lv.id),q=qs[i];
     if(q){bg=qColor(q,i);dk=false;
       const prog=`<div class="prog">${qs.map((_,j)=>`<i class="${j<=i?'done':''}"></i>`).join('')}</div>`;
       if(lv.step>=5){const all=notesFor(q.id),cnt=Math.min(all.length,Math.floor((lv.step-5)/2)+1),who=(lv.step-5)%2===1,ns=all.slice(0,cnt);inner=`${prog}<div class="k" style="margin-top:1vh">Ranking the Stars · vraag ${i+1} · jullie opmerkingen (${cnt} van ${all.length})</div><div class="tq sm" style="max-width:none">${esc(q.text)}</div>
         <div class="mid" style="justify-content:flex-start;margin-top:3vh"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:2vw">${ns.map((a,k)=>`<div class="teamc ${k===cnt-1?'notepop':''}" style="${k<cnt-1?'opacity:.55;':''}background:${['#FCF4F0','#FFD5FB','#C0D6FF'][k%3]};font-weight:700;font-size:clamp(18px,1.9vw,30px);line-height:1.25">“${esc(a.note)}”${k<cnt-1||who?`<div class="${k===cnt-1?'namepop':''}" style="margin-top:1.2vh;font-size:.8em;display:flex;align-items:center;gap:10px">${avatar(person(a.person),clampPx(40))}— ${esc(person(a.person)?.name||'?')}</div>`:''}</div>`).join('')}</div></div>`}
-      else if(lv.step===0)inner=`${prog}<div class="mid"><div class="k">Ranking the Stars · vraag ${i+1} van ${qs.length}</div><div class="tq">${esc(q.text)}</div></div>`;
+      else if(lv.step===0)inner=`${prog}<div class="mid"><div class="k">Ranking the Stars · vraag ${i+1} van ${qs.length}</div><div class="tq">${esc(q.text)}</div>
+        <div class="k" style="opacity:1;margin-top:2vh">Teamleiders: wie staat er op 1, 2, 3 en op de laatste plek?</div>
+        <div class="teams" style="margin-top:2vh">${TEAMS.map(t=>{const a=rgOf(q.id,t);return `<div class="teamc" style="background:#FCF4F0"><h3>${esc(teamName(t))}</h3><div style="font-weight:800;margin-top:1vh">${a?'✓ Ingeleverd':'Denkt na…'}</div></div>`}).join('')}</div></div>`;
       else{
         const r=ranking(q.id).list,st=lv.step;
         const spot=(n,h)=>{const x=r[n-1];const show=x&&st>=5-n;return `<div class="col">${show?avatar(x.p,clampPx(170)):'<span class="av" style="width:'+clampPx(170)+'px;height:'+clampPx(170)+'px;font-size:'+clampPx(70)+'px;background:rgba(255,255,255,.6)">?</span>'}<div class="nm">${show?esc(x.p.name):'&nbsp;'}</div><div class="avg">${show&&x.avg!=null?'gem. plek '+x.avg.toFixed(1).replace('.',','):'&nbsp;'}</div><div class="blk" style="height:${h}vh">${n}</div></div>`};
         inner=`${prog}<div class="k" style="margin-top:1vh">Ranking the Stars · vraag ${i+1}</div><div class="tq sm" style="max-width:none">${esc(q.text)}</div>
         <div class="mid" style="justify-content:flex-end"><div class="pod">${spot(2,11)}${spot(1,16)}${spot(3,7)}</div>
-        <div class="rest">${r.slice(3).map((x,j)=>`<span>${j+4}. ${avatar(x.p,clampPx(44))}${esc(x.p.name)}</span>`).join('')}</div></div>`;
+        <div class="rest">${r.slice(3).map((x,j)=>`<span>${j+4}. ${avatar(x.p,clampPx(44))}${esc(x.p.name)}</span>`).join('')}</div>
+        ${st>=4?`<div class="teams" style="margin-top:2vh">${TEAMS.map(t=>{const a=rgOf(q.id,t),hh=rtsHits(q.id,t);return `<div class="teamc notepop" style="background:#FCF4F0;padding:1.2vh 1.5vw"><h3 style="font-size:clamp(16px,1.6vw,26px)">${esc(teamName(t))} +${rtsPts(q.id,t)}</h3><div class="small" style="font-size:clamp(12px,1.1vw,18px)">${a?RG_LBL.map((L,j)=>`${hh[j]?'✓':'✕'} ${esc(person(a.rg?.[j])?.name||'—')}`).join(' · '):'Niets ingeleverd'}</div></div>`}).join('')}</div>`:''}</div>`;
       }
     }
   }else if(lv.t==='quiz-intro'){
@@ -714,10 +756,16 @@ const A={
   rm:el=>{const o=curOrder();o.splice(+el.dataset.k,1);setOrder(o)},
   mv:el=>{const o=curOrder(),k=+el.dataset.k,j=k+ +el.dataset.d;if(j<0||j>=o.length)return;[o[k],o[j]]=[o[j],o[k]];setOrder(o)},
   retry:el=>{const s=S.st[el.dataset.k];if(s?.retry)save(s.retry.path,s.retry.data,el.dataset.k)},
-  choose:el=>{const me=meDoc();if(!me||!TEAMS.includes(me.team))return;const key=el.dataset.q+'__'+me.team;
+  belead:()=>{const me=meDoc();if(!me||!TEAMS.includes(me.team))return;const t=me.team;if(leadOf(t)&&leadOf(t)!==me.id&&!twoStep('lead'+t))return;
+    S.quizAns=S.quizAns.filter(a=>a.id!=='lead__'+t).concat([{id:'lead__'+t,team:t,by:me.id,at:Date.now()}]);save('quizAns/lead__'+t,{team:t,by:me.id,at:Date.now()},'lead__'+t);render()},
+  sendrg:el=>{const me=meDoc();if(!me||!TEAMS.includes(me.team))return;const lv=parseKey(S.live.key);if(!lv||lv.t!=='r'||lv.id!==el.dataset.q||lv.step!==0)return toast('De antwoorden zijn al dicht');
+    if(leadOf(me.team)!==me.id)return toast('Alleen de teamleider kan insturen');const key='rts-'+el.dataset.q+'__'+me.team;
+    const rg=[0,1,2,3].map(j=>document.getElementById('rg'+j)?.value||'');if(rg.some(x=>!x))return toast('Vul alle vier de plekken in');if(new Set(rg).size<4)return toast('Kies vier verschillende mensen');
+    S.rgDraft[key]=rg;const d={q:el.dataset.q,team:me.team,rg,by:me.id,at:Date.now()};S.quizAns=S.quizAns.filter(a=>a.id!==key).concat([{id:key,...d}]);save('quizAns/'+key,d,key)},
+  choose:el=>{const me=meDoc();if(!me||!TEAMS.includes(me.team)||leadOf(me.team)!==me.id)return;const key=el.dataset.q+'__'+me.team;
     S.quizAns=S.quizAns.filter(a=>a.id!==key).concat([{id:key,q:el.dataset.q,team:me.team,choice:+el.dataset.k,by:me.id,at:Date.now()}]);
     save('quizAns/'+key,{q:el.dataset.q,team:me.team,choice:+el.dataset.k,by:me.id,at:Date.now()},key)},
-  sendopen:el=>{const me=meDoc();if(!me)return;const key=el.dataset.q+'__'+me.team;const fs=[...document.querySelectorAll('[data-oa]')];const items=fs.map(f=>f.value.trim());const text=items.filter(Boolean).join(' · ');if(!text)return toast('Typ eerst een antwoord');const qq=S.quiz.find(x=>x.id===el.dataset.q);if(qq?.type==='est'&&parseNum(text)==null)return toast('Vul een getal in');
+  sendopen:el=>{const me=meDoc();if(!me||leadOf(me.team)!==me.id)return toast('Alleen de teamleider kan insturen');const key=el.dataset.q+'__'+me.team;const fs=[...document.querySelectorAll('[data-oa]')];const items=fs.map(f=>f.value.trim());const text=items.filter(Boolean).join(' · ');if(!text)return toast('Typ eerst een antwoord');const qq=S.quiz.find(x=>x.id===el.dataset.q);if(qq?.type==='est'&&parseNum(text)==null)return toast('Vul een getal in');
     S.openDraft[key]=items;fs.forEach(f=>f.blur());save('quizAns/'+key,{q:el.dataset.q,team:me.team,text,items,by:me.id,at:Date.now()},key)},
   htab:el=>{S.htab=el.dataset.t;S.confirm=null;render()},
   nav:el=>nav(+el.dataset.d),
@@ -799,6 +847,8 @@ document.addEventListener('change',async e=>{
     if(f==='type'){el.blur();schedule()}
   }
 });
+document.addEventListener('change',e=>{const t=e.target.dataset.lead;if(t){const v=e.target.value;if(v){S.quizAns=S.quizAns.filter(a=>a.id!=='lead__'+t).concat([{id:'lead__'+t,team:t,by:v,at:Date.now()}]);save('quizAns/lead__'+t,{team:t,by:v,at:Date.now()},'lead__'+t)}else del('quizAns/lead__'+t)}});
+document.addEventListener('change',e=>{if(e.target.dataset.rg!=null)S.rgDraft[e.target.dataset.k]=[0,1,2,3].map(j=>document.getElementById('rg'+j)?.value||'')});
 document.addEventListener('input',e=>{if(e.target.dataset.oa!=null)S.openDraft[e.target.dataset.k]=[...document.querySelectorAll('[data-oa]')].map(f=>f.value)});
 document.addEventListener('change',e=>{if(e.target.id==='note')saveNote(e.target.dataset.doc,e.target.value.trim())});
 document.addEventListener('submit',async e=>{
