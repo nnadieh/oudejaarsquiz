@@ -267,6 +267,7 @@ function slides(){
   const steps=['vraag','plekken 4 en lager','plek 3','plek 2','plek 1'];
   rtsQs().forEach((q,i)=>{steps.forEach((s,k)=>L.push({key:`r:${q.id}:${k}`,label:`RtS ${i+1}: ${s}`}));
     const nn=notesFor(q.id).length;for(let k=0;k<nn;k++)L.push({key:`r:${q.id}:${5+2*k}`,label:`RtS ${i+1}: opmerking ${k+1} van ${nn}`},{key:`r:${q.id}:${6+2*k}`,label:`RtS ${i+1}: opmerking ${k+1}: van wie?`})});
+  if(rtsQs().length)L.push({key:'score:0',label:'Tussenstand na Ranking the Stars'});
   L.push({key:'quiz-intro',label:'Pubquiz: intro'});
   const qs=quizQs();
   /* per ronde: eerst alle vragen (open, dicht), dan een nakijkronde met per vraag het goede antwoord + teamantwoorden, dan de tussenstand */
@@ -286,7 +287,7 @@ function parseKey(k){
   if(!k)return null;const p=String(k).split(':');
   if(p[0]==='r')return{t:'r',id:p[1],step:+p[2]||0};
   if(p[0]==='q')return{t:'q',id:p[1],phase:p[2]};
-  if(p[0]==='score')return{t:'score',round:+p[1]||1};
+  if(p[0]==='score')return{t:'score',round:p[1]==='0'?0:(+p[1]||1)};
   if(p[0]==='round')return{t:'round',round:+p[1]||1};
   if(p[0]==='check')return{t:'check',round:+p[1]||1};
   return{t:p[0]};
@@ -473,7 +474,7 @@ function rRtsGuess(me,lv){
     h+=RG_LBL.map((L,j)=>`<label class="lbl" for="rg${j}">${L}</label><select id="rg${j}" data-rg="${j}" data-k="${esc(key)}" ${mine?'':'disabled'} style="margin-bottom:8px"><option value="">Kies…</option>${players().map(p=>`<option value="${esc(p.id)}" ${g[j]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`).join('');
     h+=mine?`<div class="row" style="margin-top:10px"><button class="pill pri" data-act="sendrg" data-q="${esc(q.id)}">Insturen</button></div><p class="small">Je kunt het aanpassen tot de host verder klikt.</p>`:`<p class="small">${leadOf(t)?'Alleen de teamleider kan invullen. Overleg samen!':'Kies eerst een teamleider hierboven.'}</p>`;
   }else{
-    const hits=lv.step>=4?rtsHits(q.id,t):null;
+    const hits=null;
     h+=a?`<div>${RG_LBL.map((L,j)=>`<p style="margin:4px 0">${L}: <b>${esc(person(a.rg?.[j])?.name||'—')}</b>${hits?(hits[j]?' ✓':' ✕'):''}</p>`).join('')}</div>`:`<p>Jullie hebben niets ingestuurd.</p>`;
     h+=hits?`<p style="font-weight:800">+${rtsPts(q.id,t)} ${rtsPts(q.id,t)===1?'punt':'punten'} voor ${esc(teamName(t))}</p>`:`<p class="small">De antwoorden zijn dicht. Kijk naar de tv.</p>`;
   }
@@ -663,7 +664,7 @@ function rTv(){
         inner=`${prog}<div class="k" style="margin-top:1vh">Ranking the Stars · vraag ${i+1}</div><div class="tq sm" style="max-width:none">${esc(q.text)}</div>
         <div class="mid" style="justify-content:flex-end"><div class="pod">${spot(2,11)}${spot(1,16)}${spot(3,7)}</div>
         <div class="rest">${r.slice(3).map((x,j)=>`<span>${j+4}. ${avatar(x.p,clampPx(44))}${esc(x.p.name)}</span>`).join('')}</div>
-        ${st>=4?`<div class="teams" style="margin-top:2vh">${TEAMS.map(t=>{const a=rgOf(q.id,t),hh=rtsHits(q.id,t);return `<div class="teamc notepop" style="background:#FCF4F0;padding:1.2vh 1.5vw"><h3 style="font-size:clamp(16px,1.6vw,26px)">${esc(teamName(t))} +${rtsPts(q.id,t)}</h3><div class="small" style="font-size:clamp(12px,1.1vw,18px)">${a?RG_LBL.map((L,j)=>`${hh[j]?'✓':'✕'} ${esc(person(a.rg?.[j])?.name||'—')}`).join(' · '):'Niets ingeleverd'}</div></div>`}).join('')}</div>`:''}</div>`;
+        </div>`;
       }
     }
   }else if(lv.t==='quiz-intro'){
@@ -705,7 +706,7 @@ function rTv(){
     const fin=lv.t==='final',sc=fin?scores():scores(lv.round),mx=Math.max(1,...TEAMS.map(t=>sc[t])),top=Math.max(...TEAMS.map(t=>sc[t])),lead=TEAMS.filter(t=>sc[t]===top);
     bg=fin?'#F86C2F':'#C0D6FF';dk=false;
     const win=lead.length>1?'Gelijkspel!':`${teamName(lead[0])} wint!`;
-    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ${esc(roundLabel(lv.round))}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
+    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ${lv.round===0?'Ranking the Stars':esc(roundLabel(lv.round))}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
     ${TEAMS.slice().sort((x,y)=>sc[y]-sc[x]).map(t=>`<div><div class="row between" style="font-weight:800;font-size:clamp(22px,2.8vw,44px)"><span>${esc(teamName(t))}</span><span style="font-family:Outfit">${fmtP(sc[t])}</span></div><div class="bar" style="width:${Math.max(4,sc[t]/mx*100)}%"></div></div>`).join('')}</div>`;
   }
   const ctl=S.hostOk?`<div class="ctl ${S.ctlHide?'hide':''}"><button class="pill sm" data-act="nav" data-d="-1">← Vorige</button><span class="small lab">${idx>=0?`${idx+1}/${L.length} ${esc(L[idx].label)}`:'Niet gestart'}</span><button class="pill sm lime" data-act="nav" data-d="1">${idx<0?'Start':'Volgende →'}</button>${idx>=0?`<button class="pill sm" data-act="pause">${S.live.paused?'▶ Verder':'⏸ Pauze'}</button>`:''}<button class="pill sm opt-hide" data-act="fs">Volledig scherm</button><button class="pill sm" data-act="ctlhide">${S.ctlHide?'Toon':'Verberg'}</button><a class="pill sm" href="#host">Host</a></div>`
