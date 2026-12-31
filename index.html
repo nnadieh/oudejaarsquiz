@@ -248,6 +248,8 @@ function rtsTruth(qid){const l=ranking(qid).list.filter(x=>x.avg!=null);return l
 function rtsHits(qid,t){const g=rgOf(qid,t)?.rg,tr=rtsTruth(qid);if(!Array.isArray(g)||!tr)return [false,false,false,false];return tr.map((id,j)=>g[j]===id)}
 const rtsPts=(qid,t)=>rtsHits(qid,t).filter(Boolean).length*RTS_PTS;
 const RG_LBL=['Plek 1','Plek 2','Plek 3','Laatste plek'];
+function scoresMid(r,n){const s=scores(r-1),ids=new Set(quizQs().filter(q=>(+q.round||1)===r).slice(0,n).map(q=>q.id));
+  for(const q of S.quiz){if(!ids.has(q.id))continue;for(const t of TEAMS)s[t]+=pts(q,ansOf(q.id,t))}return s}
 function scores(maxRound=Infinity){
   const s={};for(const t of TEAMS)s[t]=+S.cfg['bonus'+t]||0;
   for(const q of rtsQs())for(const t of TEAMS)s[t]+=rtsPts(q.id,t);
@@ -274,7 +276,8 @@ function slides(){
   for(const r of rounds()){
     const rq=qs.filter(q=>(+q.round||1)===r),nm=roundName(r);
     L.push({key:`round:${r}`,label:`Ronde ${r}${nm?': '+nm:''}: start`});
-    rq.forEach(q=>{const i=qs.indexOf(q);L.push({key:`q:${q.id}:open`,label:`Quiz ${i+1}: vraag open`},{key:`q:${q.id}:closed`,label:`Quiz ${i+1}: antwoorden dicht`})});
+    rq.forEach((q,n)=>{const i=qs.indexOf(q);L.push({key:`q:${q.id}:open`,label:`Quiz ${i+1}: vraag open`},{key:`q:${q.id}:closed`,label:`Quiz ${i+1}: antwoorden dicht`});
+      if((n+1)%3===0&&n+1<rq.length)L.push({key:`mid:${r}:${n+1}`,label:`Tussenstand na vraag ${n+1} van ronde ${r}`})});
     L.push({key:`check:${r}`,label:`Ronde ${r}: nakijken`});
     rq.forEach(q=>{const i=qs.indexOf(q);L.push({key:`q:${q.id}:reveal`,label:`Nakijken quiz ${i+1}`})});
     L.push({key:`score:${r}`,label:`Tussenstand na ronde ${r}`});
@@ -287,6 +290,7 @@ function parseKey(k){
   if(!k)return null;const p=String(k).split(':');
   if(p[0]==='r')return{t:'r',id:p[1],step:+p[2]||0};
   if(p[0]==='q')return{t:'q',id:p[1],phase:p[2]};
+  if(p[0]==='mid')return{t:'mid',round:+p[1]||1,n:+p[2]||0};
   if(p[0]==='score')return{t:'score',round:p[1]==='0'?0:(+p[1]||1)};
   if(p[0]==='round')return{t:'round',round:+p[1]||1};
   if(p[0]==='check')return{t:'check',round:+p[1]||1};
@@ -702,11 +706,11 @@ function rTv(){
         return `<div class="teamc" style="${p>0?'background:#C8F7D4':''}"><h3>${esc(teamName(t))}</h3><div class="ans">${esc(txt)}</div><div class="k" style="opacity:1;margin-top:1vh">${verdictTxt(q,a)}</div>${S.hostOk&&(q.type==='open'||q.type==='est')&&a?`<div class="row opt-hide" style="margin-top:1vh"><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="1">✓ Goed</button><button class="pill sm" data-act="judge" data-id="${esc(a.id)}" data-v="0">✕ Fout</button></div>`:''}</div>`};
       inner=`<div class="k">Pubquiz · ${esc(roundLabel(+q.round||1))} · ${ph==='reveal'?'nakijken · ':''}vraag ${i+1} van ${qs.length} ${ph==='open'?'· antwoorden open':ph==='closed'?'· antwoorden dicht':''}</div><div class="mid"><div class="tq" style="max-width:none">${esc(q.text)}</div>${body}<div class="teams">${TEAMS.map(team).join('')}</div></div>`;
     }
-  }else if(lv.t==='score'||lv.t==='final'){
-    const fin=lv.t==='final',sc=fin?scores():scores(lv.round),mx=Math.max(1,...TEAMS.map(t=>sc[t])),top=Math.max(...TEAMS.map(t=>sc[t])),lead=TEAMS.filter(t=>sc[t]===top);
+  }else if(lv.t==='score'||lv.t==='final'||lv.t==='mid'){
+    const fin=lv.t==='final',sc=fin?scores():lv.t==='mid'?scoresMid(lv.round,lv.n):scores(lv.round),mx=Math.max(1,...TEAMS.map(t=>sc[t])),top=Math.max(...TEAMS.map(t=>sc[t])),lead=TEAMS.filter(t=>sc[t]===top);
     bg=fin?'#F86C2F':'#C0D6FF';dk=false;
     const win=lead.length>1?'Gelijkspel!':`${teamName(lead[0])} wint!`;
-    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ${lv.round===0?'Ranking the Stars':esc(roundLabel(lv.round))}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
+    inner=`<div class="mid"><div class="k">${fin?'Eindstand':`Tussenstand na ${lv.t==='mid'?`vraag ${lv.n} van ${esc(roundLabel(lv.round))}`:lv.round===0?'Ranking the Stars':esc(roundLabel(lv.round))}`}</div><div class="tq">${fin?esc(win):'Wie staat er voor?'}</div>
     ${TEAMS.slice().sort((x,y)=>sc[y]-sc[x]).map(t=>`<div><div class="row between" style="font-weight:800;font-size:clamp(22px,2.8vw,44px)"><span>${esc(teamName(t))}</span><span style="font-family:Outfit">${fmtP(sc[t])}</span></div><div class="bar" style="width:${Math.max(4,sc[t]/mx*100)}%"></div></div>`).join('')}</div>`;
   }
   const ctl=S.hostOk?`<div class="ctl ${S.ctlHide?'hide':''}"><button class="pill sm" data-act="nav" data-d="-1">← Vorige</button><span class="small lab">${idx>=0?`${idx+1}/${L.length} ${esc(L[idx].label)}`:'Niet gestart'}</span><button class="pill sm lime" data-act="nav" data-d="1">${idx<0?'Start':'Volgende →'}</button>${idx>=0?`<button class="pill sm" data-act="pause">${S.live.paused?'▶ Verder':'⏸ Pauze'}</button>`:''}<button class="pill sm opt-hide" data-act="fs">Volledig scherm</button><button class="pill sm" data-act="ctlhide">${S.ctlHide?'Toon':'Verberg'}</button><a class="pill sm" href="#host">Host</a></div>`
