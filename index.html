@@ -380,7 +380,7 @@ function rPlayer(){
   if(me&&!(me.pinHash&&ls('nye-ok-'+me.id)===me.pinHash)){if(!S.pickId)S.pickId=me.id;me=null}
   if(!me)return rOnboard(c);
   const lv=parseKey(S.live.key);
-  let h=`<div class="wrap"><div class="top"><div class="row">${avatar(me,40)}<div><b>${esc(me.name)}</b><div class="small mute">${me.team?esc(teamName(me.team)):'Nog geen team'}</div></div></div><button class="pill sm" data-act="unpick">Niet jij?</button></div>${c}${roMsg()}`;
+  let h=`<div class="wrap"><div class="top"><div class="row">${avatar(me,40)}<div><b>${esc(me.name)}</b><div class="small mute">${me.team?esc(teamName(me.team))+(TEAMS.includes(me.team)&&showOn()?' met '+esc(players().filter(p=>p.team===me.team&&p.id!==me.id).map(p=>p.name).join(', ')||'niemand'):''):'Nog geen team'}</div></div></div><button class="pill sm" data-act="unpick">Niet jij?</button></div>${c}${roMsg()}`;
   if(lv&&lv.t==='q'&&showOn())h+=rLiveQuiz(me,lv);
   else{
     if(lv&&showOn())h+=`<div class="banner live"><b>De show is begonnen.</b> Kijk mee op de tv. Zodra de pubquiz start, verschijnen de vragen hier vanzelf.</div>`;
@@ -604,7 +604,7 @@ function rTv(){
   const L=slides(),idx=L.findIndex(s=>s.key===k);
   if(!lv||lv.t==='intro'){
     inner=`<div class="mid" style="align-items:center;text-align:center"><div class="tq" style="color:#FFD5FB;font-size:clamp(50px,9vw,150px);max-width:none">Oud &amp; nieuw</div><div class="k" style="opacity:1;font-size:clamp(20px,2.4vw,36px)">${lv?'Pak je telefoon erbij':'De show begint zo'}</div>
-    <div class="avs">${players().map(p=>`<div>${avatar(p,90)}${esc(p.name)}</div>`).join('')}</div></div>`;
+    ${TEAMS.some(t=>players().some(p=>p.team===t))?`<div class="teams" style="margin-top:3vh;width:100%">${TEAMS.map(t=>`<div class="teamc" style="color:#6D0101;background:#FCF4F0"><h3>${esc(teamName(t))}</h3><div class="row" style="margin-top:1.5vh;justify-content:center">${players().filter(p=>p.team===t).map(p=>`<span class="row" style="gap:6px;font-weight:700">${avatar(p,clampPx(50))}${esc(p.name)}</span>`).join('')}</div></div>`).join('')}</div>`:`<div class="avs">${players().map(p=>`<div>${avatar(p,90)}${esc(p.name)}</div>`).join('')}</div>`}</div>`;
   }else if(lv.t==='rts-intro'){
     bg='#C0D6FF';dk=false;
     inner=`<div class="mid"><div class="k">Deel 1</div><div class="tq" style="font-size:clamp(50px,8vw,140px)">Ranking the Stars</div><div class="tq sm" style="max-width:30ch">Jullie hebben elkaar gerangschikt. ${S.rtsAns.filter(a=>a.order?.length).length} inzendingen later is het tijd voor de waarheid.</div></div>`;
