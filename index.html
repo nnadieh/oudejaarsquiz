@@ -348,6 +348,13 @@ function render(){
 const ytId=u=>{u=String(u||'').trim();const m=u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/)||u.match(/^([A-Za-z0-9_-]{11})$/);return m?m[1]:''};
 const tsec=v=>{v=String(v??'').trim();if(!v)return 0;if(v.includes(':')){const [m,x]=v.split(':');return Math.max(0,(+m||0)*60+(+x||0))}return Math.max(0,Math.round(+v||0))};
 let YT={key:'',ph:'',st:0};
+/* timer van 60 seconden per pubquizvraag op de tv; stopt bij pauze, sluit de vraag niet zelf */
+const QSEC=60;let QT={key:'',start:0,pausedAt:0};
+function qTimeLeft(){const k=S.live.key,now=Date.now();
+  if(QT.key!==k){const at=+S.live.at||0;QT={key:k,start:at&&now-at<QSEC*1000?Math.min(now,at):now,pausedAt:0}}
+  if(S.live.paused){if(!QT.pausedAt)QT.pausedAt=now}else if(QT.pausedAt){QT.start+=now-QT.pausedAt;QT.pausedAt=0}
+  const left=Math.max(0,Math.ceil(QSEC-((QT.pausedAt||now)-QT.start)/1000));return left>0?String(left):'Tijd is om!'}
+setInterval(()=>{const el=document.getElementById('qtimer');if(el){const v=qTimeLeft();if(el.textContent!==v)el.textContent=v;el.style.background=v==='Tijd is om!'?'#F86C2F':(+v<=10?'#F86C2F':'#6D0101')}else if(S.live.paused)qTimeLeft()},250);
 function ytCmd(func,args=[]){const f=document.getElementById('ytf');try{f&&f.contentWindow.postMessage(JSON.stringify({event:'command',func,args}),'*')}catch(e){}}
 function syncYT(){
   const box=document.getElementById('ytl');if(!box)return;
@@ -715,6 +722,7 @@ function rTv(){
   }
   const ctl=S.hostOk?`<div class="ctl ${S.ctlHide?'hide':''}"><button class="pill sm" data-act="nav" data-d="-1">← Vorige</button><span class="small lab">${idx>=0?`${idx+1}/${L.length} ${esc(L[idx].label)}`:'Niet gestart'}</span><button class="pill sm lime" data-act="nav" data-d="1">${idx<0?'Start':'Volgende →'}</button>${idx>=0?`<button class="pill sm" data-act="pause">${S.live.paused?'▶ Verder':'⏸ Pauze'}</button>`:''}<button class="pill sm opt-hide" data-act="fs">Volledig scherm</button><button class="pill sm" data-act="ctlhide">${S.ctlHide?'Toon':'Verberg'}</button><a class="pill sm" href="#host">Host</a></div>`
    :'';
+  if(lv&&lv.t==='q'&&lv.phase==='open'&&!S.live.paused)inner+=`<div id="qtimer" style="position:fixed;top:3vh;right:3vw;z-index:30;min-width:clamp(70px,8vw,130px);padding:1vh 1.4vw;border-radius:999px;background:#6D0101;color:#FFD5FB;text-align:center;font-family:Outfit,sans-serif;font-weight:900;font-size:clamp(28px,4vw,64px);line-height:1.1">${qTimeLeft()}</div>`;
   if(S.live.paused&&lv){bg='#6D0101';dk=true;inner=`<div class="mid" style="align-items:center;text-align:center"><div class="tq" style="color:#FFD5FB;font-size:clamp(60px,11vw,180px);max-width:none">Pauze</div><div class="k" style="opacity:1;font-size:clamp(20px,2.4vw,36px)">Even bijvullen. Zo gaan we verder.</div></div>`}
   return `<div class="tv ${dk?'dk':''}" style="background:${bg}">${inner}</div>${ctl}`;
 }
